@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using EncoDeck.App.Services;
@@ -21,10 +22,16 @@ using Microsoft.UI.Dispatching;
 namespace EncoDeck.App.ViewModels;
 
 /// <summary>A selectable noise-control level (e.g. "Deep").</summary>
-public sealed partial class NoiseLevelViewModel(string id, string label) : ObservableObject
+public sealed partial class NoiseLevelViewModel(string id, string label, string? shortLabel = null) : ObservableObject
 {
+    /// <summary>Above this many levels a row shows numbers only (the full name stays the tooltip).</summary>
+    public const int ManyLevels = 10;
+
     public string Id { get; } = id;
     public string Label { get; } = label;
+
+    /// <summary>What the level button shows: the full label, or its position (1…n) in a long numbered list.</summary>
+    public string ShortLabel { get; } = shortLabel ?? label;
 
     [ObservableProperty]
     public partial bool IsSelected { get; set; }
@@ -663,16 +670,18 @@ public sealed partial class DeviceViewModel : ObservableObject
         Toggles.Clear();
         if (profile is null) return;
 
-        foreach (var option in profile.NoiseControlOptions.Where(o => o.Mode == NoiseControlMode.NoiseCancellation && o.LevelId is not null && IsAllowed(o.Support)))
+        AddLevels(NoiseLevels, NoiseControlMode.NoiseCancellation);
+        AddLevels(AdaptiveLevels, NoiseControlMode.Adaptive);
+        AddLevels(TransparencyLevels, NoiseControlMode.Transparency);
+
+        // A long list (REDMI Buds 8 Pro: 20 ANC steps) shows each level by its number.
+        void AddLevels(ObservableCollection<NoiseLevelViewModel> target, NoiseControlMode mode)
         {
-            NoiseLevels.Add(new NoiseLevelViewModel(option.LevelId!, Text(option.ResourceKey, option.DisplayName)));
+            var options = profile.NoiseControlOptions.Where(o => o.Mode == mode && o.LevelId is not null && IsAllowed(o.Support)).ToList();
+            bool numbered = options.Count > NoiseLevelViewModel.ManyLevels;
+            for (int i = 0; i < options.Count; i++)
+                target.Add(new NoiseLevelViewModel(options[i].LevelId!, Text(options[i].ResourceKey, options[i].DisplayName), numbered ? (i + 1).ToString(CultureInfo.CurrentCulture) : null));
         }
-        foreach (var option in profile.NoiseControlOptions.Where(o => o.Mode == NoiseControlMode.Adaptive && o.LevelId is not null && IsAllowed(o.Support)))
-        {
-            AdaptiveLevels.Add(new NoiseLevelViewModel(option.LevelId!, Text(option.ResourceKey, option.DisplayName)));
-        }
-        foreach (var option in profile.NoiseControlOptions.Where(o => o.Mode == NoiseControlMode.Transparency && o.LevelId is not null && IsAllowed(o.Support)))
-            TransparencyLevels.Add(new NoiseLevelViewModel(option.LevelId!, Text(option.ResourceKey, option.DisplayName)));
         if (profile.Capabilities.IsAvailable(DeviceCapability.Equalizer, allowExperimental: false))
         {
             foreach (var preset in profile.EqualizerPresets.Where(p => IsAllowed(p.Support)))

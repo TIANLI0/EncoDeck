@@ -171,6 +171,30 @@ public class XiaomiFeaturesTests
     }
 
     [Fact]
+    public async Task EightPro_AncAfterOffResumesTheLastStrength()
+    {
+        // Off is written as 00 00; turning ANC back on must not land on the weakest step.
+        var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro", b => b.Values[XiaomiConfig.Noise] = [1, 0x13]);
+        await using var session = controller;
+        Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.Off), Ct)).IsSuccess);
+        Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.NoiseCancellation), Ct)).IsSuccess);
+        Assert.Equal(new byte[] { 1, 0x13 }, d.Values[XiaomiConfig.Noise]);
+        Assert.Equal(new NoiseControlState(NoiseControlMode.NoiseCancellation, "nc-19"), store.Current.NoiseControl!.Value);
+    }
+
+    [Fact]
+    public async Task Write_AppliedLate_IsConfirmedByTheSecondReadback()
+    {
+        // Issue #23: dual connection acknowledged but read back unchanged at first.
+        var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro");
+        await using var session = controller;
+        d.AcceptWrites = false;
+        _ = Task.Delay(500, Ct).ContinueWith(_ => d.Values[XiaomiConfig.DualConnection] = [0], TaskScheduler.Default);
+        Assert.True((await controller.SetToggleAsync(DeviceToggle.DualDeviceConnection, false, Ct)).IsSuccess);
+        Assert.False(store.Current.Toggles[DeviceToggle.DualDeviceConnection].Value);
+    }
+
+    [Fact]
     public async Task Spatial_ConfirmedByModeBitsOnly()
     {
         var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro");

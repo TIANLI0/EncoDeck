@@ -33,6 +33,12 @@ internal sealed partial class XiaomiDeviceController
     private readonly SemaphoreSlim _operations = new(1, 1);
     private readonly Dictionary<ushort, byte[]> _configValues = [];
 
+    /// <summary>Last strength the earbuds reported per noise mode (1 ANC, 2 transparency), to resume it.</summary>
+    private readonly Dictionary<byte, byte> _noiseStrengths = [];
+
+    /// <summary>Some settings are applied a moment after the acknowledgement; one later readback decides.</summary>
+    private static readonly TimeSpan LateApplyDelay = TimeSpan.FromMilliseconds(1500);
+
     private async Task ReadFeaturesAsync(bool discover, CancellationToken ct)
     {
         foreach (ushort id in FeatureIds)
@@ -72,7 +78,12 @@ internal sealed partial class XiaomiDeviceController
     private void ApplyConfig(ushort id, byte[] value, StateSource source)
     {
         if (!IsValid(id, value)) return;
-        lock (_gate) { _configValues[id] = value.ToArray(); _profile = _profile.WithConfig(id); }
+        lock (_gate)
+        {
+            _configValues[id] = value.ToArray();
+            _profile = _profile.WithConfig(id);
+            if (id == XiaomiConfig.Noise && value[0] is 1 or 2) _noiseStrengths[value[0]] = value[1];
+        }
         var profile = _profile;
         Store.TryUpdate(DeviceId, s =>
         {
@@ -176,6 +187,7 @@ internal sealed partial class XiaomiDeviceController
         var request = new XiaomiFrame(XiaomiProtocol.KindRequest, opCode, NextSequence(), payload);
         var ack = await RequestAsync(request, f => f.OpCode == opCode, AckTimeout, ct).ConfigureAwait(false);
         if (Closed.IsCompleted) return new CommandResult(CommandStatus.TransportError);
+        if (ack is { Status: not 0 }) Logger.LogInformation("Xiaomi write {Op:X2} {Payload} refused with status {Status}", opCode, Convert.ToHexString(payload), ack.Status);
         return ack is { Status: not 0 } ? new CommandResult(CommandStatus.Rejected, $"The earbuds refused the setting (status {ack.Status}).") : null;
     }
 
@@ -190,6 +202,12 @@ internal sealed partial class XiaomiDeviceController
         if (result is null)
         {
             var actual = await ReadValueAsync(id, ct).ConfigureAwait(false);
+            if (actual is not null && !matches(actual))
+            {
+                await Task.Delay(LateApplyDelay, ct).ConfigureAwait(false);
+                actual = await ReadValueAsync(id, ct).ConfigureAwait(false) ?? actual;
+            }
+            Logger.LogInformation("Xiaomi config {Id:X4} write {Value}: readback {Actual}", id, Convert.ToHexString(value), actual is null ? "none" : Convert.ToHexString(actual));
             if (Store.Current.Device?.DeviceId != DeviceId) return CommandResult.NotConnected;
             result = actual is null ? new CommandResult(CommandStatus.Timeout, "No fresh readback after write.")
                 : matches(actual) ? CommandResult.Ok : new CommandResult(CommandStatus.Rejected, "The device kept a different value.");
@@ -253,7 +271,13 @@ internal sealed partial class XiaomiDeviceController
         if (target.LevelId is { } id && !byte.TryParse(id[(id.LastIndexOf('-') + 1)..], out level)) return NotSupported("Unknown noise level.");
         if (target.LevelId is null)
         {
+            byte remembered = 0;
+            bool known;
+            lock (_gate) known = _noiseStrengths.TryGetValue(mode, out remembered);
             if (current[0] == mode) level = current[1];
+            // Back from off (written with strength 0): resume the strength last seen for this mode.
+            else if (known && _profile.NoiseControlOptions.Any(o => o.Mode == target.Mode && o.LevelId?.EndsWith($"-{remembered}", StringComparison.Ordinal) == true))
+                level = remembered;
             else if (_profile.NoiseControlOptions.FirstOrDefault(o => o.Mode == target.Mode && o.LevelId is not null)?.LevelId is { } first)
                 byte.TryParse(first[(first.LastIndexOf('-') + 1)..], out level);
             else level = current[1];

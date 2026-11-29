@@ -33,7 +33,7 @@ internal static class UiSnapshot
 
     private static readonly string[] Pages = ["Home", "Sound", "Controls", "Connections", "Devices", "Labs", "Settings", "About"];
 
-    public static async Task<int> RunAsync(App app, string outDir, DispatcherQueue dispatcher, string? modelFile = null, string? artworkDirectory = null, string? profileId = null, string? bridgeInstance = null)
+    public static async Task<int> RunAsync(App app, string outDir, DispatcherQueue dispatcher, string? modelFile = null, string? artworkDirectory = null, string? profileId = null, string? bridgeInstance = null, string? deviceName = null)
     {
         Directory.CreateDirectory(outDir);
         var host = AppHost.Create(Path.Combine(outDir, "logs"), Path.Combine(outDir, "state"));
@@ -44,8 +44,9 @@ internal static class UiSnapshot
         {
             var profile = BuiltInProfiles.Create().Single(p => p.ModelId == profileId);
             // Same synthetic session as the brand demo; not hardware-support evidence.
-            var device = new DeviceIdentity("snapshot", profile.DisplayName, new BluetoothAddress(0));
-            sample = BrandDemo.CreateState(DemoDiscovery.AfterSession(profile, profile.DisplayName), device, DateTimeOffset.UtcNow);
+            string name = deviceName ?? profile.DisplayName;
+            var device = new DeviceIdentity("snapshot", name, new BluetoothAddress(0));
+            sample = BrandDemo.CreateState(DemoDiscovery.AfterSession(profile, name), device, DateTimeOffset.UtcNow);
             if (sample.Profile is MoondropProfile moondrop)
             {
                 var features = new HashSet<int> { 0, 8, 13, 14, 15, 16, 17, 18, 19, 20, 22, 27, 30 };

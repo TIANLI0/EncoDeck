@@ -97,10 +97,11 @@ public sealed partial class SegmentedRow : UserControl
             var button = new ToggleButton
             {
                 Style = (Style)Application.Current.Resources["SegmentedItemStyle"],
-                Content = FitLabel.Create(item.Label),
+                Content = FitLabel.Create(item.ShortLabel),
                 Tag = item.Id,
             };
             AutomationProperties.SetName(button, item.Label);
+            if (item.ShortLabel != item.Label) ToolTipService.SetToolTip(button, item.Label);
             Grid.SetColumn(button, _items.Count % columns);
             Grid.SetRow(button, _items.Count / columns);
             button.Click += OnClick;

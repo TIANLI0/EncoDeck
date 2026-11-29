@@ -171,7 +171,8 @@ internal sealed class NoiseRows
         if (levels is not null && !ReferenceEquals(levels, _shownLevels))
         {
             _shownLevels = levels;
-            _levels.SetItems(levels);
+            // Many levels wrap into rows of ten instead of squeezing into one.
+            _levels.SetItems(levels, levels.Count > NoiseLevelViewModel.ManyLevels ? NoiseLevelViewModel.ManyLevels : int.MaxValue);
             levelsRefreshed = true;
         }
         if (levels is not null)
