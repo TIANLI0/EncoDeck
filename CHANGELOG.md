@@ -4,6 +4,22 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.0-beta.2] - 2026-11-29 · REDMI Buds 8 Pro 降噪与双连 / REDMI Buds 8 Pro noise control and dual connection
+
+### 改进
+
+- 降噪强度超过 10 档的耳机（如 REDMI Buds 8 Pro 的 20 档）分两行显示档位数字，不再挤成一排看不清（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+- 小米 / Redmi：从“关闭”切回降噪或通透时，恢复耳机上次的强度，不再落到最低档（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+- 小米 / Redmi：耳机稍后才生效的设置（如设备双连）会再确认一次，不再立即报“拒绝”；日志会记录每次写入和耳机读回的值，便于排查（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+
+---
+
+### Improved
+
+- Earbuds with more than 10 noise cancelling steps (20 on the REDMI Buds 8 Pro) show the step numbers in two rows instead of squeezing them into one unreadable row ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+- Xiaomi / Redmi: switching from Off back to noise cancelling or transparency resumes the earbuds' last strength instead of the lowest step ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+- Xiaomi / Redmi: a setting the earbuds apply a moment later (such as dual connection) is checked once more instead of being reported as refused at once; the log records every write and the value the earbuds read back ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+
 ## [1.19.0-beta.1] - 2026-11-29 · REDMI Buds 8 Pro 适配改进 / REDMI Buds 8 Pro improvements
 
 ### 新增
