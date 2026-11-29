@@ -58,7 +58,7 @@ public static class SettingGroups
         // EarFun's sub-modes are the segmented rows of noise control itself.
         "earfun-sub" or "earfun-ambient" => SettingGroup.None,
         "sony-ambient-level" => SettingGroup.NoiseControl,
-        "edifier-scene-mode" => SettingGroup.Listening,
+        "edifier-scene-mode" or "xiaomi-spatial-engine" or "xiaomi-spatial-scene" => SettingGroup.Listening,
         "earfun-touchlock" => SettingGroup.Operation,
         var id when id.StartsWith("sony-key-", StringComparison.Ordinal) => SettingGroup.Operation,
         "earfun-mic" => SettingGroup.WearAndCalls,

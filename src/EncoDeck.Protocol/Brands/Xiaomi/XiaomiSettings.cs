@@ -181,3 +181,39 @@ public sealed record XiaomiCustomCurve(int MaxGain, int MinGain, string Name, IR
     public bool SameBands(IReadOnlyList<EqualizerBand> other) =>
         Bands.Count == other.Count && Bands.Zip(other).All(p => p.First.FrequencyHz == p.Second.FrequencyHz && p.First.Gain == p.Second.Gain);
 }
+
+/// <summary>
+/// Spatial audio engine (config <see cref="XiaomiConfig.SpatialEngine"/>) and scene (config
+/// <see cref="XiaomiConfig.SpatialScene"/>) as device options. Layouts from redmi-buds-bar's
+/// REDMI Buds 8 Pro readbacks (engine <c>[0]</c>, scene <c>00 01</c>); each is published only after a valid readback.
+/// </summary>
+public static class XiaomiSpatialOptions
+{
+    public const string EngineId = "xiaomi-spatial-engine", SceneId = "xiaomi-spatial-scene";
+
+    public const int EngineXiaomi = 0, EngineDolby = 1;
+
+    /// <summary>Scene option value 0 is off; 1–5 are standard, music, video, game, audiobooks.</summary>
+    public const int SceneOff = 0, SceneMax = 5;
+
+    public static bool IsValidEngine(byte[] value) => value is [<= EngineDolby];
+
+    public static bool IsValidScene(byte[] value) => value is [0] or [0, _] or [1, >= 1 and <= SceneMax];
+
+    /// <summary>The scene option value of a readback: 0 when off, else the scene.</summary>
+    public static int SceneOf(byte[] value) => value is [1, var scene] ? scene : SceneOff;
+
+    public static byte[] SceneValue(int scene) => scene == SceneOff ? [0] : [1, (byte)scene];
+
+    public static DeviceOption Engine(int value) => new(EngineId, "Xiaomi_SpatialEngine", value,
+    [
+        new DeviceOptionChoice(EngineXiaomi, "Xiaomi_SpatialEngine_Xiaomi"),
+        new DeviceOptionChoice(EngineDolby, "Xiaomi_SpatialEngine_Dolby"),
+    ], 20) { DescriptionKey = "Xiaomi_SpatialEngine_Description" };
+
+    public static DeviceOption Scene(int value) => new(SceneId, "Xiaomi_SpatialScene", value,
+    [
+        new DeviceOptionChoice(SceneOff, "Xiaomi_SpatialScene_0"),
+        .. Enumerable.Range(1, SceneMax).Select(s => new DeviceOptionChoice(s, $"Xiaomi_SpatialScene_{s}")),
+    ], 21) { DescriptionKey = "Xiaomi_SpatialScene_Description" };
+}

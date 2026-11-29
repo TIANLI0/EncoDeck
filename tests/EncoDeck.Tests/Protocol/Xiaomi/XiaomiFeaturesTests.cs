@@ -155,8 +155,65 @@ public class XiaomiFeaturesTests
         Assert.True(store.Current.IsFindingEarbuds);
         Assert.True((await controller.FindEarbudsAsync(false, Ct)).IsSuccess);
         Assert.False(store.Current.IsFindingEarbuds);
-        // OpenXia capture shapes: ring both [1,3], stop both [0,3].
-        Assert.Equal(new[] { new byte[] { 1, 3 }, new byte[] { 0, 3 } }, d.FindWrites);
+        // BudsLink: each earbud rings on its own command (1 left, 2 right); stop both [0,3].
+        Assert.Equal(new[] { new byte[] { 1, 1 }, new byte[] { 1, 2 }, new byte[] { 0, 3 } }, d.FindWrites);
+    }
+
+    [Fact]
+    public async Task EightPro_OffWritesZeroStrength()
+    {
+        // Issue #23: REDMI Buds 8 Pro refuses off with the ANC strength kept; redmi-buds-bar writes 00 00.
+        var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro", b => b.Values[XiaomiConfig.Noise] = [1, 0x13]);
+        await using var session = controller;
+        Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.Off), Ct)).IsSuccess);
+        Assert.Equal(new byte[] { 0, 0 }, d.Values[XiaomiConfig.Noise]);
+        Assert.Equal(NoiseControlMode.Off, store.Current.NoiseControl!.Value.Mode);
+    }
+
+    [Fact]
+    public async Task Spatial_ConfirmedByModeBitsOnly()
+    {
+        var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro");
+        await using var session = controller;
+        d.AfterWrite = (id, value) => { if (id == XiaomiConfig.Spatial) d.Values[id] = [(byte)(value[0] | 0x10)]; };
+        Assert.True((await controller.SetSpatialAudioAsync(SpatialAudioMode.Fixed, Ct)).IsSuccess);
+        Assert.Equal(SpatialAudioMode.Fixed, store.Current.Spatial!.Value);
+    }
+
+    [Fact]
+    public async Task EightPro_SpatialEngineAndScene_AreConfirmedOptions()
+    {
+        // redmi-buds-bar REDMI Buds 8 Pro readbacks: engine 0068 = [0], scene 0036 = 00 01.
+        var (d, controller, store) = await StartAsync("REDMI Buds 8 Pro", b =>
+        {
+            b.Values[XiaomiConfig.SpatialEngine] = [0];
+            b.Values[XiaomiConfig.SpatialScene] = [0, 1];
+        });
+        await using var session = controller;
+        Assert.Equal(XiaomiSpatialOptions.EngineXiaomi, store.Current.Options[XiaomiSpatialOptions.EngineId].Value.Value);
+        Assert.Equal(XiaomiSpatialOptions.SceneOff, store.Current.Options[XiaomiSpatialOptions.SceneId].Value.Value);
+
+        Assert.True((await controller.SetOptionAsync(XiaomiSpatialOptions.EngineId, XiaomiSpatialOptions.EngineDolby, Ct)).IsSuccess);
+        Assert.Equal(new byte[] { 1 }, d.Values[XiaomiConfig.SpatialEngine]);
+        Assert.Equal(XiaomiSpatialOptions.EngineDolby, store.Current.Options[XiaomiSpatialOptions.EngineId].Value.Value);
+
+        Assert.True((await controller.SetOptionAsync(XiaomiSpatialOptions.SceneId, 2, Ct)).IsSuccess);
+        Assert.Equal(new byte[] { 1, 2 }, d.Values[XiaomiConfig.SpatialScene]);
+        Assert.True((await controller.SetOptionAsync(XiaomiSpatialOptions.SceneId, XiaomiSpatialOptions.SceneOff, Ct)).IsSuccess);
+        Assert.Equal(new byte[] { 0 }, d.Values[XiaomiConfig.SpatialScene]);
+
+        Assert.Equal(CommandStatus.Unsupported, (await controller.SetOptionAsync(XiaomiSpatialOptions.SceneId, 6, Ct)).Status);
+        Assert.Equal(CommandStatus.Unsupported, (await controller.SetOptionAsync(XiaomiSpatialOptions.EngineId, 2, Ct)).Status);
+    }
+
+    [Fact]
+    public async Task SpatialOptions_HiddenWithoutReadback()
+    {
+        var (_, controller, store) = await StartAsync("Redmi Buds 6 Pro");
+        await using var session = controller;
+        Assert.False(store.Current.Options.ContainsKey(XiaomiSpatialOptions.EngineId));
+        Assert.False(store.Current.Options.ContainsKey(XiaomiSpatialOptions.SceneId));
+        Assert.Equal(CommandStatus.Unsupported, (await controller.SetOptionAsync(XiaomiSpatialOptions.EngineId, 1, Ct)).Status);
     }
 
     [Fact]

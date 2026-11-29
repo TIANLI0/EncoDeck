@@ -168,7 +168,10 @@ public static class XiaomiConfig
     /// <summary>EQ preset id (10 = the custom curve).</summary>
     public const ushort EqualizerPreset = 0x0007;
 
-    /// <summary>Find earbuds <c>[ring][1 left / 2 right / 3 both]</c> (write only).</summary>
+    /// <summary>
+    /// Find earbuds <c>[ring][1 left / 2 right / 3 both]</c> (write only). Each earbud rings on its
+    /// own command; 3 is only used to stop both.
+    /// </summary>
     public const ushort FindEarbuds = 0x0009;
 
     /// <summary>Noise mode and strength <c>[mode][strength]</c>; mode 0 off, 1 ANC, 2 transparency.</summary>
@@ -186,8 +189,14 @@ public static class XiaomiConfig
     /// <summary>Low latency (game mode), 0 / 1.</summary>
     public const ushort LowLatency = 0x002F;
 
+    /// <summary>Spatial audio scene: <c>[0]</c> (or <c>[0][last]</c>) off, <c>[1][scene]</c> with scene 1 standard … 5 audiobooks.</summary>
+    public const ushort SpatialScene = 0x0036;
+
     /// <summary>Custom EQ curve <c>[1][mode][max][min][id][nameLen][name][count]{freq16 gain}*</c>.</summary>
     public const ushort CustomEqualizer = 0x0037;
+
+    /// <summary>Spatial audio engine, 0 Xiaomi / 1 Dolby Audio.</summary>
+    public const ushort SpatialEngine = 0x0068;
 
     /// <summary>Prompt volume <c>[level][default][max][1]</c>.</summary>
     public const ushort PromptVolume = 0x00A1;

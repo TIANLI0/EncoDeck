@@ -534,6 +534,18 @@
   <data name="Edifier_Scene_Music" xml:space="preserve"><value>Music</value></data>
   <data name="Edifier_Scene_Game" xml:space="preserve"><value>Game</value></data>
   <data name="Edifier_Scene_Spatial" xml:space="preserve"><value>Spatial sound</value></data>
+  <data name="Xiaomi_SpatialEngine" xml:space="preserve"><value>Spatial audio engine</value></data>
+  <data name="Xiaomi_SpatialEngine_Description" xml:space="preserve"><value>The sound engine the earbuds use for spatial audio</value></data>
+  <data name="Xiaomi_SpatialEngine_Xiaomi" xml:space="preserve"><value>Xiaomi</value></data>
+  <data name="Xiaomi_SpatialEngine_Dolby" xml:space="preserve"><value>Dolby Audio</value></data>
+  <data name="Xiaomi_SpatialScene" xml:space="preserve"><value>Spatial audio scene</value></data>
+  <data name="Xiaomi_SpatialScene_Description" xml:space="preserve"><value>Tunes spatial audio for what you are listening to</value></data>
+  <data name="Xiaomi_SpatialScene_0" xml:space="preserve"><value>Off</value></data>
+  <data name="Xiaomi_SpatialScene_1" xml:space="preserve"><value>Standard</value></data>
+  <data name="Xiaomi_SpatialScene_2" xml:space="preserve"><value>Music</value></data>
+  <data name="Xiaomi_SpatialScene_3" xml:space="preserve"><value>Video</value></data>
+  <data name="Xiaomi_SpatialScene_4" xml:space="preserve"><value>Game</value></data>
+  <data name="Xiaomi_SpatialScene_5" xml:space="preserve"><value>Audiobooks</value></data>
   <data name="PowerOff_Minutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="PowerOff_Hours" xml:space="preserve"><value>{0} h</value></data>
   <data name="Huawei_NoiseLevel_Dynamic" xml:space="preserve"><value>Dynamic</value></data>

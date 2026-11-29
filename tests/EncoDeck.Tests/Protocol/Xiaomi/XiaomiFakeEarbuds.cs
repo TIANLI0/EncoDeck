@@ -80,6 +80,9 @@ internal sealed class XiaomiFakeEarbuds : IDuplexByteChannel
 
     public List<byte[]> FindWrites { get; } = [];
 
+    /// <summary>Runs after a stored write, e.g. to model firmware that adjusts other bits.</summary>
+    public Action<ushort, byte[]>? AfterWrite { get; set; }
+
     public static (IDeviceController Controller, DeviceStateStore Store) Connect(XiaomiFakeEarbuds earbuds, string name = "Redmi Buds 6 Pro")
     {
         var identity = new DeviceIdentity("xiaomi-test", name, new BluetoothAddress(0x112233445566));
@@ -158,7 +161,7 @@ internal sealed class XiaomiFakeEarbuds : IDuplexByteChannel
                 foreach (var (configId, value) in configs)
                 {
                     if (configId == XiaomiConfig.FindEarbuds) FindWrites.Add(value);
-                    else if (AcceptWrites) Store(configId, value);
+                    else if (AcceptWrites) { Store(configId, value); AfterWrite?.Invoke(configId, value); }
                 }
                 if (AckWrites) Respond(f, [], WriteStatus);
                 break;

@@ -20,7 +20,8 @@ internal sealed partial class XiaomiDeviceController
     [
         XiaomiConfig.Noise, XiaomiConfig.AdaptiveAnc, XiaomiConfig.EqualizerPreset, XiaomiConfig.CustomEqualizer,
         XiaomiConfig.DualConnection, XiaomiConfig.AutoAnswer, XiaomiConfig.Gestures, XiaomiConfig.WearState,
-        XiaomiConfig.Spatial, XiaomiConfig.LowLatency, XiaomiConfig.PromptVolume,
+        XiaomiConfig.Spatial, XiaomiConfig.LowLatency, XiaomiConfig.PromptVolume, XiaomiConfig.SpatialEngine,
+        XiaomiConfig.SpatialScene,
     ];
 
     /// <summary>Discovery reads are short: ids a model lacks either fail fast or never answer.</summary>
@@ -62,6 +63,8 @@ internal sealed partial class XiaomiDeviceController
         XiaomiConfig.WearState => value.Length == 1 && value[0] <= 0x0F,
         XiaomiConfig.Gestures => XiaomiGestures.TryParse(value, out _),
         XiaomiConfig.CustomEqualizer => XiaomiCustomCurve.TryParse(value, out _),
+        XiaomiConfig.SpatialEngine => XiaomiSpatialOptions.IsValidEngine(value),
+        XiaomiConfig.SpatialScene => XiaomiSpatialOptions.IsValidScene(value),
         XiaomiConfig.PromptVolume => value.Length == 4 && value[3] == 1 && value[2] == 10 && value[0] >= 1 && value[0] <= 10,
         _ => false,
     };
@@ -83,6 +86,8 @@ internal sealed partial class XiaomiDeviceController
                 XiaomiConfig.AutoAnswer => next with { Toggles = s.Toggles.SetItem(DeviceToggle.AutoAnswerCalls, Observed.From(value[0] == 1, Now, source)) },
                 XiaomiConfig.LowLatency => next with { Toggles = s.Toggles.SetItem(DeviceToggle.GamingMode, Observed.From(value[0] == 1, Now, source)) },
                 XiaomiConfig.Spatial => next with { Spatial = Observed.From((value[0] & 1) == 0 ? SpatialAudioMode.Off : (value[0] & 8) != 0 ? SpatialAudioMode.HeadTracking : SpatialAudioMode.Fixed, Now, source) },
+                XiaomiConfig.SpatialEngine => WithOption(next, XiaomiSpatialOptions.Engine(value[0]), source),
+                XiaomiConfig.SpatialScene => WithOption(next, XiaomiSpatialOptions.Scene(XiaomiSpatialOptions.SceneOf(value)), source),
                 XiaomiConfig.PromptVolume => next with { PromptVolume = Observed.From((int)value[0], Now, source) },
                 XiaomiConfig.WearState => next with { Wear = Observed.From(new WearStatus((value[0] & 8) != 0, (value[0] & 4) != 0, (value[0] & 2) != 0, (value[0] & 1) != 0, null), Now, source) },
                 XiaomiConfig.Gestures when XiaomiGestures.TryParse(value, out var groups) => next with { KeyFunctions = Observed.From(XiaomiGestures.ToKeyFunctions(groups), Now, source) },
@@ -90,6 +95,9 @@ internal sealed partial class XiaomiDeviceController
             };
         });
     }
+
+    private DeviceState WithOption(DeviceState state, DeviceOption option, StateSource source) =>
+        state with { Options = state.Options.SetItem(option.Id, Observed.From(option, Now, source)) };
 
     /// <summary>Noise state from config 11 and, where confirmed, the adaptive switch (config 37).</summary>
     private DeviceState NoiseState(DeviceState state, StateSource source)
@@ -238,6 +246,9 @@ internal sealed partial class XiaomiDeviceController
             return await WriteConfirmedAsync(XiaomiConfig.AdaptiveAnc, [1], ct).ConfigureAwait(false);
         }
         byte mode = target.Mode switch { NoiseControlMode.NoiseCancellation => 1, NoiseControlMode.Transparency => 2, _ => 0 };
+        // Off carries strength 0, as BudsLink and redmi-buds-bar write it (00 00); off with the kept
+        // ANC strength was refused on a REDMI Buds 8 Pro (issue #23). Any strength reads back as off.
+        if (mode == 0) return await WriteConfirmedAsync(XiaomiConfig.Noise, [0, 0], actual => actual is [0, _], ct).ConfigureAwait(false);
         byte level = 0;
         if (target.LevelId is { } id && !byte.TryParse(id[(id.LastIndexOf('-') + 1)..], out level)) return NotSupported("Unknown noise level.");
         if (target.LevelId is null)
@@ -292,7 +303,8 @@ internal sealed partial class XiaomiDeviceController
         byte value = (byte)(current[0] & ~9);
         if (mode != SpatialAudioMode.Off) value |= 1;
         if (mode == SpatialAudioMode.HeadTracking) value |= 8;
-        return await WriteConfirmedAsync(XiaomiConfig.Spatial, [value], ct).ConfigureAwait(false);
+        // The mode bits decide; firmware may change the other bits on its own when the mode switches.
+        return await WriteConfirmedAsync(XiaomiConfig.Spatial, [value], actual => actual is [var v] && (v & 9) == (value & 9), ct).ConfigureAwait(false);
     }, cancellationToken);
 
     public override Task<CommandResult> SetPromptVolumeAsync(int level, CancellationToken cancellationToken = default) => RunCommandAsync(PendingKeys.PromptVolume, _operations, async ct =>
@@ -336,17 +348,44 @@ internal sealed partial class XiaomiDeviceController
         }
         if (result is null)
         {
-            var request = new XiaomiFrame(XiaomiProtocol.KindRequest, XiaomiProtocol.OpSetConfig, NextSequence(),
-                XiaomiConfigCodec.WritePayload(XiaomiConfig.FindEarbuds, [ring ? (byte)1 : (byte)0, 3]));
-            var ack = await RequestAsync(request, f => f.OpCode == XiaomiProtocol.OpSetConfig, RequestTimeout, ct).ConfigureAwait(false);
-            result = ack is null ? new CommandResult(Closed.IsCompleted ? CommandStatus.TransportError : CommandStatus.Timeout, "The earbuds did not acknowledge.")
-                : ack.Status != 0 ? new CommandResult(CommandStatus.Rejected, $"The earbuds refused (status {ack.Status}).")
-                : CommandResult.Ok;
+            // Each earbud rings on its own command (1 left, 2 right), as BudsLink does; "both" (3) left a
+            // REDMI Buds 8 Pro silent (issue #23). Stopping with 3 covers both earbuds.
+            if (ring)
+            {
+                var left = await SendFindAsync([1, 1], ct).ConfigureAwait(false);
+                var right = Closed.IsCompleted ? left : await SendFindAsync([1, 2], ct).ConfigureAwait(false);
+                // One earbud may be absent or docked; ringing the other is still a success.
+                result = left.IsSuccess ? left : right;
+            }
+            else result = await SendFindAsync([0, 3], ct).ConfigureAwait(false);
         }
         bool active = ring && result.IsSuccess;
         if (result.IsSuccess || ring) Store.TryUpdate(DeviceId, s => s with { IsFindingEarbuds = active });
         Report(result);
         Logger.LogInformation("Xiaomi find earbuds {Ring}: {Result}", ring, result.Status);
         return result;
+    }, cancellationToken);
+
+    private async Task<CommandResult> SendFindAsync(byte[] value, CancellationToken ct)
+    {
+        var request = new XiaomiFrame(XiaomiProtocol.KindRequest, XiaomiProtocol.OpSetConfig, NextSequence(),
+            XiaomiConfigCodec.WritePayload(XiaomiConfig.FindEarbuds, value));
+        var ack = await RequestAsync(request, f => f.OpCode == XiaomiProtocol.OpSetConfig, RequestTimeout, ct).ConfigureAwait(false);
+        return ack is null ? new CommandResult(Closed.IsCompleted ? CommandStatus.TransportError : CommandStatus.Timeout, "The earbuds did not acknowledge.")
+            : ack.Status != 0 ? new CommandResult(CommandStatus.Rejected, $"The earbuds refused (status {ack.Status}).")
+            : CommandResult.Ok;
+    }
+
+    /// <summary>Spatial audio engine and scene, each confirmed by readback.</summary>
+    public override Task<CommandResult> SetOptionAsync(string id, int value, CancellationToken cancellationToken = default) => RunCommandAsync(PendingKeys.Option(id), _operations, ct =>
+    {
+        if (Store.Current.Options.TryGetValue(id, out var option) && !option.Value.Accepts(value)) return Task.FromResult(NotSupported($"Option {id} value {value}"));
+        return id switch
+        {
+            XiaomiSpatialOptions.EngineId => WriteConfirmedAsync(XiaomiConfig.SpatialEngine, [(byte)value], ct),
+            XiaomiSpatialOptions.SceneId => WriteConfirmedAsync(XiaomiConfig.SpatialScene, XiaomiSpatialOptions.SceneValue(value),
+                actual => XiaomiSpatialOptions.IsValidScene(actual) && XiaomiSpatialOptions.SceneOf(actual) == value, ct),
+            _ => Task.FromResult(NotSupported($"Option {id}")),
+        };
     }, cancellationToken);
 }

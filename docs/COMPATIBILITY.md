@@ -232,9 +232,9 @@ EQ：LE Audio 下设备只上报预设 id，EncoDeck 按编号显示名称（Off
 
 | 兼容设备 | 对应功能 |
 | --- | --- |
-| REDMI Buds 6 Pro 电竞版、REDMI Buds 7S、REDMI Buds 8、REDMI Buds 8 Active、REDMI Buds 8 Lite、REDMI Buds 8 Pro、REDMI Buds 8 活力版、REDMI Buds 8 青春版、REDMI Buds 8S、REDMI Headphones Neo、REDMI 头戴降噪耳机、REDMI Buds 6 Pro、REDMI Buds SE、Redmi Buds 4、Redmi Buds 4 Active、Redmi Buds 4 Pro、Redmi Buds 4 哈利·波特版、Redmi Buds 4活力版、Redmi Buds 5、Redmi Buds 5 AAPE、Redmi Buds 5 Pro、Redmi Buds 5 Pro Gaming、Redmi Buds 6 Active、Redmi Buds 6 Lite、Redmi Buds 6 Play、Redmi Buds 6 活力版、Redmi Buds 6 青春版、Redmi Buds 6S、Redmi Buds 6、Xiaomi Air 5、Xiaomi Buds 3、Xiaomi Buds 3 Pro、Xiaomi Buds 3 Star Wars、Xiaomi Buds 3T Pro、Xiaomi Buds 4、Xiaomi Buds 4 Pro、Xiaomi Buds 5、Xiaomi Buds 6、Xiaomi OpenWear Stereo、Xiaomi OpenWear Stereo Pro、Xiaomi 开放式耳机、Xiaomi 开放式耳机 Pro、Xiaomi 真无线降噪耳机 3 迪士尼100周年限定版、Xiaomi 耳夹式耳机、Xiaomi 骨传导耳机2、Xiaomi Buds 5 Pro、Xiaomi Buds 5 Pro Wi-Fi、小米 Air4 SE；另按社区记录的 VID/PID 识别 Redmi Buds 3 / 3 Pro、Redmi AirDots 3 Pro、FlipBuds Pro | 电量与充电状态、固件版本；降噪 / 通透及档位、自适应降噪、预设 EQ、自定义 EQ 曲线、左右耳手势、佩戴状态与佩戴检测开关、查找耳机、自动接听、游戏低延迟、双设备开关、空间音频 / 头部跟踪、提示音量（按型号配置与设备回读开放） |
+| REDMI Buds 6 Pro 电竞版、REDMI Buds 7S、REDMI Buds 8、REDMI Buds 8 Active、REDMI Buds 8 Lite、REDMI Buds 8 Pro、REDMI Buds 8 活力版、REDMI Buds 8 青春版、REDMI Buds 8S、REDMI Headphones Neo、REDMI 头戴降噪耳机、REDMI Buds 6 Pro、REDMI Buds SE、Redmi Buds 4、Redmi Buds 4 Active、Redmi Buds 4 Pro、Redmi Buds 4 哈利·波特版、Redmi Buds 4活力版、Redmi Buds 5、Redmi Buds 5 AAPE、Redmi Buds 5 Pro、Redmi Buds 5 Pro Gaming、Redmi Buds 6 Active、Redmi Buds 6 Lite、Redmi Buds 6 Play、Redmi Buds 6 活力版、Redmi Buds 6 青春版、Redmi Buds 6S、Redmi Buds 6、Xiaomi Air 5、Xiaomi Buds 3、Xiaomi Buds 3 Pro、Xiaomi Buds 3 Star Wars、Xiaomi Buds 3T Pro、Xiaomi Buds 4、Xiaomi Buds 4 Pro、Xiaomi Buds 5、Xiaomi Buds 6、Xiaomi OpenWear Stereo、Xiaomi OpenWear Stereo Pro、Xiaomi 开放式耳机、Xiaomi 开放式耳机 Pro、Xiaomi 真无线降噪耳机 3 迪士尼100周年限定版、Xiaomi 耳夹式耳机、Xiaomi 骨传导耳机2、Xiaomi Buds 5 Pro、Xiaomi Buds 5 Pro Wi-Fi、小米 Air4 SE；另按社区记录的 VID/PID 识别 Redmi Buds 3 / 3 Pro、Redmi AirDots 3 Pro、FlipBuds Pro | 电量与充电状态、固件版本；降噪 / 通透及档位、自适应降噪、预设 EQ、自定义 EQ 曲线、左右耳手势、佩戴状态与佩戴检测开关、查找耳机、自动接听、游戏低延迟、双设备开关、空间音频 / 头部跟踪、空间音频引擎（小米 / 杜比音效）与场景、提示音量（按型号配置与设备回读开放） |
 
-各项功能只在耳机对该设置给出有效回读后才显示，写入一律以回读确认；未识别的手势功能值只显示、不改写。降噪还要求型号已知具备 ANC：Redmi Buds 6 Play、REDMI Buds 8 Active 的固件会应答降噪设置但没有降噪硬件，因此不显示。三档降噪按“轻度 / 均衡 / 深度”、三档通透按“标准 / 人声增强 / 环境声增强”命名，20 档机型显示档位 1–20。查找耳机播放前会重新读取佩戴状态，任一耳机在耳中即拒绝播放；Redmi Buds 6 Lite 社区记录显示没有查找命令，不提供。
+各项功能只在耳机对该设置给出有效回读后才显示，写入一律以回读确认；未识别的手势功能值只显示、不改写。降噪还要求型号已知具备 ANC：Redmi Buds 6 Play、REDMI Buds 8 Active 的固件会应答降噪设置但没有降噪硬件，因此不显示。三档降噪按“轻度 / 均衡 / 深度”、三档通透按“标准 / 人声增强 / 环境声增强”命名，20 档机型显示档位 1–20。查找耳机播放前会重新读取佩戴状态，任一耳机在耳中即拒绝播放，左右耳分别发出播放命令；Redmi Buds 6 Lite 社区记录显示没有查找命令，不提供。
 
 **社区真机证据**（来自下列开源项目作者或测试者的设备，不代表本项目 Windows 真机验证）：
 
@@ -249,7 +249,7 @@ EQ：LE Audio 下设备只上报预设 id，EncoDeck 按编号显示名称（Off
 | REDMI Buds 8 | 降噪 | redmi-buds-bar（ChristianVeneko） |
 | Redmi Buds 6、REDMI Buds 7S、小米 Air4 SE | 电量、EQ、左右耳手势、查找、佩戴状态 | android_packages_apps_XiaomiTWS |
 
-其余型号的上述功能为**按协议实现**：协议格式与社区记录一致并有模拟设备测试，尚未有真机记录。本项目尚未在 Windows 上用小米 / Redmi 耳机实测，暂不支持降噪循环编辑、贴合度检测、空间音频场景与固件升级。
+其余型号的上述功能为**按协议实现**：协议格式与社区记录一致并有模拟设备测试，尚未有真机记录。本项目尚未在 Windows 上用小米 / Redmi 耳机实测，暂不支持降噪循环编辑、贴合度检测与固件升级。
 
 ## 漫步者
 

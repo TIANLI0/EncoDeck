@@ -534,6 +534,18 @@
   <data name="Edifier_Scene_Music" xml:space="preserve"><value>音乐</value></data>
   <data name="Edifier_Scene_Game" xml:space="preserve"><value>游戏</value></data>
   <data name="Edifier_Scene_Spatial" xml:space="preserve"><value>空间音效</value></data>
+  <data name="Xiaomi_SpatialEngine" xml:space="preserve"><value>空间音频引擎</value></data>
+  <data name="Xiaomi_SpatialEngine_Description" xml:space="preserve"><value>耳机渲染空间音频所用的音效引擎</value></data>
+  <data name="Xiaomi_SpatialEngine_Xiaomi" xml:space="preserve"><value>小米</value></data>
+  <data name="Xiaomi_SpatialEngine_Dolby" xml:space="preserve"><value>杜比音效</value></data>
+  <data name="Xiaomi_SpatialScene" xml:space="preserve"><value>空间音频场景</value></data>
+  <data name="Xiaomi_SpatialScene_Description" xml:space="preserve"><value>按收听内容调整空间音频</value></data>
+  <data name="Xiaomi_SpatialScene_0" xml:space="preserve"><value>关闭</value></data>
+  <data name="Xiaomi_SpatialScene_1" xml:space="preserve"><value>标准</value></data>
+  <data name="Xiaomi_SpatialScene_2" xml:space="preserve"><value>音乐</value></data>
+  <data name="Xiaomi_SpatialScene_3" xml:space="preserve"><value>视频</value></data>
+  <data name="Xiaomi_SpatialScene_4" xml:space="preserve"><value>游戏</value></data>
+  <data name="Xiaomi_SpatialScene_5" xml:space="preserve"><value>有声书</value></data>
   <data name="PowerOff_Minutes" xml:space="preserve"><value>{0} 分钟</value></data>
   <data name="PowerOff_Hours" xml:space="preserve"><value>{0} 小时</value></data>
   <data name="Huawei_NoiseLevel_Dynamic" xml:space="preserve"><value>动态</value></data>
