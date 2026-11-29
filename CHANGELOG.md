@@ -4,6 +4,30 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.0-beta.1] - 2026-11-29 · REDMI Buds 8 Pro 适配改进 / REDMI Buds 8 Pro improvements
+
+### 新增
+
+- 小米 / Redmi：耳机报告支持时，“音效”页新增“空间音频引擎”（小米 / 杜比音效）和“空间音频场景”（标准、音乐、视频、游戏、有声书）（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+
+### 修复
+
+- 小米 / Redmi：降噪切换到“关闭”时不再被 REDMI Buds 8 Pro 等耳机拒绝（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+- 小米 / Redmi：查找耳机改为左右耳分别播放，REDMI Buds 8 Pro 不再没有声音（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+- 小米 / Redmi：切换空间音频时，耳机同时调整了其他附带设置不再被误报为“拒绝”（[#23](https://github.com/TIANLI0/EncoDeck/issues/23)）。
+
+---
+
+### Added
+
+- Xiaomi / Redmi: when the earbuds report them, the Sound page gains "Spatial audio engine" (Xiaomi / Dolby Audio) and "Spatial audio scene" (Standard, Music, Video, Game, Audiobooks) ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+
+### Fixed
+
+- Xiaomi / Redmi: turning noise control off is no longer refused by earbuds such as the REDMI Buds 8 Pro ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+- Xiaomi / Redmi: Find earbuds now rings the left and right earbud separately, so the REDMI Buds 8 Pro is no longer silent ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+- Xiaomi / Redmi: switching spatial audio is no longer reported as refused when the earbuds adjust other bits of the same setting along with it ([#23](https://github.com/TIANLI0/EncoDeck/issues/23)).
+
 ## [1.18.0] - 2026-11-26 · 设置重新分类与分段式降噪控件 / Settings regrouped and segmented noise controls
 
 ### 新增
