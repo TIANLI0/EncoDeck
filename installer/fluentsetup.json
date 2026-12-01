@@ -3,11 +3,14 @@
   "schemaVersion": 1,
   // EncoDeck installer, built with FluentSetup (build\build-installer.ps1 passes -D Version=<version>).
   //
-  // Self-contained WinUI 3 app (.NET and Windows App SDK included). Per-user by default
+  // WinUI 3 app in two builds ("files.variants"): self-contained or on the shared runtimes. Per-user by default
   // (%LOCALAPPDATA%\Programs\EncoDeck); "for all users" installs into Program Files with UAC.
   //
   // Upgrades, including from the Inno Setup installers up to 1.15.0:
   //   * the Inno install ({48E531A0-...}_is1, per-user or per-machine) is adopted in place and its unins00*.* removed;
+  //   * files of the build not installed go, also those no install record lists (FluentSetup 1.6.1+): an Inno
+  //     self-contained install updated to the shared build must lose its hostfxr.dll / coreclr.dll, else the apphost
+  //     runs app-local and finds no .NET (#24);
   //   * a running EncoDeck is asked to exit (EncoDeck.exe --exit), then closed if it is still running;
   //   * "Start with Windows" follows the app's own Run value "EncoDeck" (the setting in EncoDeck), so an update keeps it.
   // In-app update: EncoDeck runs the setup with /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1
