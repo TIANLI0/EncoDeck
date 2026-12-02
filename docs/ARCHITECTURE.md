@@ -71,6 +71,8 @@ ControlConnecting ─成功─► ControlReady ─通道掉线且链路仍在─
 
 同一时间最多一个连接尝试；没有无限高速重连。系统从睡眠唤醒时（`PowerManager.SystemSuspendStatusChanged`）主动重建通道，因为睡眠前的 socket 常常“假活”。
 
+**单控制连接的耳机（小米 / Redmi）**：耳机同一时间只接受一个控制连接，电脑一直占着时，手机上的小米耳机 App 会显示“已断开”。因此 EncoDeck 没有窗口或面板在屏幕上（`WindowManager.OnScreenChanged` → `IDeviceManager.SetControlDemand`）、也没有命令在执行时，空闲 3 s 后关闭控制通道。状态保持 `ControlReady`，界面继续显示耳机最后报告的值；窗口重新出现时重新打开，快捷键等命令先取得租约（`AcquireLease` / `WaitForControllerAsync`，最长等 12 s），执行完再空闲释放。链路建立后的第一次会话照常打开（弹窗和电量需要）。没人需要时通道断开，不再自动重连，把它留给其他设备；窗口或命令再次需要时，重试重新计数。
+
 ## 设备 Profile 与能力系统
 
 - `IDeviceProfile`（Core）：型号 ID、显示名、图片键、能力表、降噪选项、EQ 预设、控制服务 UUID、匹配评分。

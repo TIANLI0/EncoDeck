@@ -59,6 +59,9 @@ public sealed partial class QuickSettingsPanelWindow : Window
     /// <summary>Raised when the panel has gone (hidden, not closed).</summary>
     public event EventHandler? Hidden;
 
+    /// <summary>Raised when the panel starts coming in (also when the first show waited for the content to load).</summary>
+    public event EventHandler? Shown;
+
     /// <summary>
     /// Shows the panel above <paramref name="cards"/> (Quick Settings' window region, physical
     /// pixels), or glides it there when it is already shown. Leaves when it does not fit.
@@ -170,6 +173,7 @@ public sealed partial class QuickSettingsPanelWindow : Window
         _target = target;
         _visible = true;
         _leaving = false;
+        Shown?.Invoke(this, EventArgs.Empty);
         bool animate = ShellEnvironment.AnimationsEnabled();
         _y = animate ? target.Y + _slide : target.Y;
         _alpha = animate ? 0 : 1;

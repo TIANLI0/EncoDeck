@@ -260,6 +260,9 @@ public partial class App : Application
         _instance.ActivationRequested += (_, forwarded) => _dispatcher.TryEnqueue(() => HandleCommandLine(forwarded, isLaunch: false));
         _instance.StartListening();
 
+        // Earbuds with one control connection (Xiaomi) leave it to the phone's app while EncoDeck shows nothing.
+        Host.Devices.SetControlDemand(false);
+        Windows.OnScreenChanged += (_, shown) => Host.Devices.SetControlDemand(shown);
         Host.Devices.ActiveDeviceLinkConnected += OnDeviceLinkConnected;
         Host.Devices.ActiveDeviceCaseLidOpened += OnCaseLidOpened;
         Host.Store.StateChanged += OnStateChanged;

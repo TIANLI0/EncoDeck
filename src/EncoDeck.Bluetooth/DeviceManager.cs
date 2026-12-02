@@ -60,6 +60,12 @@ public interface IDeviceManager : IDeviceCommandService, IAdvancedDeviceCommands
     void NotifySystemResumed();
 
     /// <summary>
+    /// Whether an EncoDeck window or panel is on screen. Earbuds that take one control connection at a time (Xiaomi)
+    /// have it released a few seconds after nothing is shown, so the phone's app can connect, and reopened on demand.
+    /// </summary>
+    void SetControlDemand(bool shown);
+
+    /// <summary>
     /// Closes the active earbuds' control channel and link watch, waits until their Classic link is down, then opens
     /// them again (control reconnects Classic). Earbuds EncoDeck switches to LE Audio bring their LE links back when
     /// this PC reconnects Classic (Enco X4); a quick reopen while Classic is still up does not. No-op for other devices.
@@ -121,6 +127,11 @@ public sealed class DeviceManager : IDeviceManager
     private bool _startupTracked;
     private long _startedAt;
     private IReadOnlyList<PairedDevice> _bridgeDevices = [];
+    /// <summary>Whether EncoDeck shows the device; true until the app reports otherwise (tools without windows keep control).</summary>
+    private volatile bool _controlDemand = true;
+
+    /// <summary>How long a command waits for a released control channel to open again.</summary>
+    private static readonly TimeSpan ControlReopenTimeout = TimeSpan.FromSeconds(12);
 
     public DeviceManager(
         IDeviceProfileRegistry profiles,
@@ -252,6 +263,12 @@ public sealed class DeviceManager : IDeviceManager
         }
         finally { _selectionGate.Release(); }
         await ReselectAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void SetControlDemand(bool shown)
+    {
+        _controlDemand = shown;
+        _active?.Supervisor?.SetDemand(shown);
     }
 
     public void NotifySystemResumed()
@@ -398,6 +415,7 @@ public sealed class DeviceManager : IDeviceManager
                     var viaConnector = new BridgeRoutingConnector(new NoWindowsConnector(), carrier, bridgedOnly);
                     var idle = new ControlChannelSupervisor(choice.Identity, viaBridge, bridgedOnly, viaConnector, _store, _policy, _allowExperimental, _loggers, trace: _trace,
                         idleState: DeviceConnectionState.DisconnectedByUser);
+                    idle.SetDemand(_controlDemand);
                     _active = new ActiveDevice(choice.Identity, bridgedOnly, idle);
                     idle.Start();
                 }
@@ -455,6 +473,7 @@ public sealed class DeviceManager : IDeviceManager
                 connector = new BridgeRoutingConnector(_connector, bridge, bridged);
             }
             var supervisor = new ControlChannelSupervisor(choice.Identity, controllable, supervised, connector, _store, _policy, _allowExperimental, _loggers, trace: _trace);
+            supervisor.SetDemand(_controlDemand);
             var identity = choice.Identity;
             supervisor.LinkConnected += (_, _) => ActiveDeviceLinkConnected?.Invoke(this, identity);
             supervisor.CaseLidOpened += (_, _) => ActiveDeviceCaseLidOpened?.Invoke(this, identity);
@@ -481,27 +500,41 @@ public sealed class DeviceManager : IDeviceManager
     private static bool IsBridgeable(IDeviceProfile profile) =>
         profile is IControllableProfile { ControlServiceUuids: var uuids } && uuids.Any(RfcommChannelConnector.IsRfcommService);
 
-    private IDeviceController? Controller => _active?.Supervisor?.Controller;
-
     public Task<CommandResult> SetNoiseControlAsync(NoiseControlState target, CancellationToken cancellationToken = default) =>
-        Controller is { } c ? c.SetNoiseControlAsync(target, cancellationToken) : Task.FromResult(CommandResult.NotConnected);
+        WithController(c => c.SetNoiseControlAsync(target, cancellationToken), cancellationToken);
 
     public Task<CommandResult> SetEqualizerPresetAsync(string presetId, CancellationToken cancellationToken = default) =>
         _usbSettings is { } usb ? usb.SetEqualizerPresetAsync(presetId, cancellationToken) :
-        Controller is { } c ? c.SetEqualizerPresetAsync(presetId, cancellationToken) : Task.FromResult(CommandResult.NotConnected);
+        WithController(c => c.SetEqualizerPresetAsync(presetId, cancellationToken), cancellationToken);
 
     public Task<CommandResult> SetEqualizerBandsAsync(IReadOnlyList<int> bands, CancellationToken cancellationToken = default) =>
-        Controller is { } c ? c.SetEqualizerBandsAsync(bands, cancellationToken) : Task.FromResult(CommandResult.NotConnected);
+        WithController(c => c.SetEqualizerBandsAsync(bands, cancellationToken), cancellationToken);
 
     public Task<CommandResult> SetToggleAsync(DeviceToggle toggle, bool enabled, CancellationToken cancellationToken = default) =>
         _usbSettings is { } usb ? usb.SetToggleAsync(toggle, enabled, cancellationToken) :
-        Controller is { } c ? c.SetToggleAsync(toggle, enabled, cancellationToken) : Task.FromResult(CommandResult.NotConnected);
+        WithController(c => c.SetToggleAsync(toggle, enabled, cancellationToken), cancellationToken);
 
     public Task<CommandResult> RefreshAsync(CancellationToken cancellationToken = default) =>
-        _usbIdentity is not null ? RefreshUsbAsync(cancellationToken, forceSettings: true) : Controller is { } c ? c.RefreshAsync(cancellationToken) : Task.FromResult(CommandResult.NotConnected);
+        _usbIdentity is not null ? RefreshUsbAsync(cancellationToken, forceSettings: true) : WithController(c => c.RefreshAsync(cancellationToken), cancellationToken);
 
-    private Task<CommandResult> WithController(Func<IDeviceController, Task<CommandResult>> action) =>
-        Controller is { } c ? action(c) : Task.FromResult(CommandResult.NotConnected);
+    /// <summary>
+    /// Runs a command on the active controller. Earbuds whose control channel is released while idle (Xiaomi) get it
+    /// opened again first, and kept open until the command ends.
+    /// </summary>
+    private Task<CommandResult> WithController(Func<IDeviceController, Task<CommandResult>> action, CancellationToken cancellationToken = default)
+    {
+        if (_active?.Supervisor is not { } supervisor) return Task.FromResult(CommandResult.NotConnected);
+        if (!supervisor.ReleasesWhenIdle)
+            return supervisor.Controller is { } c ? action(c) : Task.FromResult(CommandResult.NotConnected);
+        return WithReopenedControllerAsync(supervisor, action, cancellationToken);
+    }
+
+    private static async Task<CommandResult> WithReopenedControllerAsync(ControlChannelSupervisor supervisor, Func<IDeviceController, Task<CommandResult>> action, CancellationToken cancellationToken)
+    {
+        using var lease = supervisor.AcquireLease();
+        var controller = supervisor.Controller ?? await supervisor.WaitForControllerAsync(ControlReopenTimeout, cancellationToken).ConfigureAwait(false);
+        return controller is null ? CommandResult.NotConnected : await action(controller).ConfigureAwait(false);
+    }
 
     public Task<CommandResult> SetSpatialAudioAsync(SpatialAudioMode mode, CancellationToken cancellationToken = default) => WithController(c => c.SetSpatialAudioAsync(mode, cancellationToken));
 
