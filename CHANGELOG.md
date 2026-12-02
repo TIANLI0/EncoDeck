@@ -4,6 +4,18 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.1-beta.1] - 2026-12-02 · 小米耳机与手机 App 共存 / Xiaomi earbuds alongside the phone app
+
+### 修复
+
+- 小米 / Redmi：电脑和手机双连时，手机上的小米耳机 App 不再反复显示“设备已断开”。这类耳机同一时间只接受一个控制连接，EncoDeck 现在只在窗口或面板打开、或执行命令（如快捷键）时占用它，其余时间空闲几秒后就释放给手机；界面继续显示耳机最后报告的电量和设置，再次打开时自动重新连接（[#26](https://github.com/TIANLI0/EncoDeck/issues/26)）。
+
+---
+
+### Fixed
+
+- Xiaomi / Redmi: with the earbuds dual-connected to the PC and a phone, the phone's Xiaomi Earbuds app no longer keeps showing them as disconnected. These earbuds take one control connection at a time; EncoDeck now holds it only while one of its windows or panels is open or a command (such as a hotkey) runs, and otherwise releases it to the phone after a few idle seconds. The last battery and settings the earbuds reported stay on show, and control reconnects by itself when EncoDeck opens again ([#26](https://github.com/TIANLI0/EncoDeck/issues/26)).
+
 ## [1.19.0] - 2026-12-01 · REDMI Buds 8 Pro 适配与升级修复 / REDMI Buds 8 Pro support and an upgrade fix
 
 ### 新增
