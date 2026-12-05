@@ -16,7 +16,11 @@ public sealed record ControllerContext(
     Func<bool> AllowExperimental,
     ILoggerFactory Loggers,
     TimeProvider Time,
-    IProtocolTrace? Trace = null);
+    IProtocolTrace? Trace = null)
+{
+    /// <summary>The current Bluetooth link already completed capability discovery.</summary>
+    public bool ReuseDiscoveredCapabilities { get; init; }
+}
 
 /// <summary>
 /// A device profile that knows its brand protocol: which control services to open and how to

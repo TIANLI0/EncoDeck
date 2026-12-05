@@ -5,6 +5,7 @@ using EncoDeck.Core.Capabilities;
 using EncoDeck.Core.Commands;
 using EncoDeck.Core.State;
 using EncoDeck.Protocol.Brands.Xiaomi;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace EncoDeck.Tests.Protocol.Xiaomi;
 
@@ -132,6 +133,30 @@ public class XiaomiDeviceControllerTests
         Assert.NotEqual(CapabilitySupport.Supported, caps.Get(DeviceCapability.PromptVolume).Support);
         Assert.Equal(CapabilitySupport.Supported, caps.Get(DeviceCapability.TouchCustomization).Support);
         Assert.Equal(CapabilitySupport.Supported, caps.Get(DeviceCapability.DualDeviceConnection).Support);
+    }
+
+    [Fact]
+    public async Task CommandSession_RefreshesKnownSettingsAndSkipsUnconfirmedProbes()
+    {
+        await using var first = new XiaomiFakeEarbuds();
+        first.Values.Remove(XiaomiConfig.Spatial);
+        var (initial, store) = XiaomiFakeEarbuds.Connect(first);
+        await using (initial)
+            Assert.True(await initial.InitializeAsync(Ct));
+
+        await using var buds = new XiaomiFakeEarbuds();
+        var profile = Assert.IsType<XiaomiDeviceProfile>(store.Current.Profile);
+        await using var controller = profile.CreateController(buds,
+            new(store.Current.Device!, store, () => false, NullLoggerFactory.Instance, TimeProvider.System)
+            {
+                ReuseDiscoveredCapabilities = true,
+            });
+
+        Assert.True(await controller.InitializeAsync(Ct));
+        Assert.DoesNotContain(buds.Snapshot(), f => f.OpCode == XiaomiProtocol.OpGetConfig
+            && f.Payload.SequenceEqual(XiaomiConfigCodec.ReadPayload(XiaomiConfig.Spatial)));
+        Assert.True((await controller.SetToggleAsync(DeviceToggle.DualDeviceConnection, false, Ct)).IsSuccess);
+        Assert.False(store.Current.Toggles[DeviceToggle.DualDeviceConnection].Value);
     }
 
     [Fact]

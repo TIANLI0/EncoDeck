@@ -4,6 +4,20 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.1-beta.2] - 2026-12-05 · realme 与 Redmi 耳机连接修复 / realme and Redmi connection fixes
+
+### 修复
+
+- realme Buds Air 5 优先通过 Windows Winsock 连接耳机的 RFCOMM 服务，首次握手前等待 300 毫秒，以改善蓝牙已连接但耳机控制无响应的问题（[#27](https://github.com/TIANLI0/EncoDeck/issues/27)）。
+- 小米 / Redmi 耳机连接后尝试读取一次状态，之后按命令或手动重试打开控制通道，空闲 500 毫秒后释放。窗口保持打开时，EncoDeck 也会把空闲的控制通道让给手机上的小米耳机 App（[#26](https://github.com/TIANLI0/EncoDeck/issues/26)）。
+
+---
+
+### Fixed
+
+- realme Buds Air 5 now tries the RFCOMM service through Windows Winsock first and waits 300 ms before the first handshake. This targets a timeout where Bluetooth connects but the earbuds do not respond to control requests ([#27](https://github.com/TIANLI0/EncoDeck/issues/27)).
+- EncoDeck attempts one status read after Xiaomi and Redmi earbuds connect. Further control sessions open for commands or manual retries and release the channel after 500 ms of inactivity, giving the Xiaomi Earbuds phone app room to connect even while the EncoDeck window is open ([#26](https://github.com/TIANLI0/EncoDeck/issues/26)).
+
 ## [1.19.1-beta.1] - 2026-12-02 · 小米耳机与手机 App 共存 / Xiaomi earbuds alongside the phone app
 
 ### 修复

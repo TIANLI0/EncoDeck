@@ -127,8 +127,20 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
         }
 
         var identity = new DeviceIdentity(deviceId, device.Name, new BluetoothAddress(device.BluetoothAddress));
+        var profile = profiles.Match(identity);
+        if (profile is OppoDeviceProfile oppo && oppo.Definition.ProductIds.Contains(OppoModels.RealmeBudsAir5ProductId)
+            && serviceUuids.Contains(OppoServiceUuids.Secondary))
+        {
+            // #27: the StreamSocket opened against an unresolved WinRT endpoint but no handshake came back.
+            // As in QuickBuds on Windows, let Winsock resolve the vendor service UUID and connect directly.
+            var result = await BluetoothSocketByteChannel.OpenAsync(device.BluetoothAddress, OppoServiceUuids.Secondary, cancellationToken).ConfigureAwait(false);
+            if (result.Status == ChannelOpenStatus.Opened) return result;
+            connectFailure = result;
+            _logger.LogInformation("realme Buds Air 5 Winsock connection failed: {Detail}", result.Detail);
+        }
+
         if (serviceUuids.Contains(MoondropConstants.SppServiceId) &&
-            profiles.Match(identity) is MoondropProfile { RfcommChannel: { } channel })
+            profile is MoondropProfile { RfcommChannel: { } channel })
         {
             var result = await BluetoothSocketByteChannel.OpenAsync(device.BluetoothAddress, channel, cancellationToken).ConfigureAwait(false);
             if (result.Status == ChannelOpenStatus.Opened) return result;
@@ -183,7 +195,7 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
             if (uuid == MoondropConstants.GattServiceId)
             {
                 // The GAIA v1 service is shared by MOONDROP and vivo; label the channel after the matched brand.
-                string brand = profiles.Match(identity) switch
+                string brand = profile switch
                 {
                     MoondropProfile => "MOONDROP",
                     EncoDeck.Protocol.Brands.Vivo.VivoDeviceProfile => "vivo",

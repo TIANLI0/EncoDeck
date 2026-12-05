@@ -29,20 +29,6 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     /// <summary>The main window was created (opened from the tray, a launch or another instance), not merely re-activated.</summary>
     public event EventHandler? MainOpened;
 
-    private bool _onScreen;
-
-    /// <summary>Raised on the UI thread when the first window appears (true) or the last one goes (false).</summary>
-    public event EventHandler<bool>? OnScreenChanged;
-
-    /// <summary>Re-evaluates whether any window or panel is on screen; raises <see cref="OnScreenChanged"/> on a change.</summary>
-    private void NotifyOnScreen()
-    {
-        bool now = HasWindowOnScreen;
-        if (now == _onScreen) return;
-        _onScreen = now;
-        OnScreenChanged?.Invoke(this, now);
-    }
-
     internal ThemeService Theme => theme;
 
     /// <summary>Window handle for pickers and dialogs (0 when the main window is closed).</summary>
@@ -62,7 +48,6 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
             {
                 if (settings is not null && main.SavedBounds is { } bounds) settings.Update(s => s with { MainWindowBounds = bounds });
                 _main = null;
-                NotifyOnScreen();
                 if (!keepRunningInTray()) exit();
                 else TrimWhenIdle();
             };
@@ -75,7 +60,6 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
         _main.Activate();
         if (created) _main.ApplyMaximized();
         WindowInterop.BringToForeground(_main);
-        NotifyOnScreen();
         if (created) MainOpened?.Invoke(this, EventArgs.Empty);
     }
 
@@ -93,11 +77,10 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
         {
             _panel = new TrayPanelWindow();
             theme.Register(_panel);
-            _panel.Closed += (_, _) => { _panel = null; NotifyOnScreen(); };
+            _panel.Closed += (_, _) => _panel = null;
             _panel.Hidden += (_, _) => TrimWhenIdle();
         }
         _panel.ShowNear(WindowInterop.GetTrayIconRect(trayIconId));
-        NotifyOnScreen();
     }
 
     /// <param name="duration">Display time when the media has no official HeyMelody timeline.</param>
@@ -110,9 +93,8 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
         _popup = popup;
         theme.Register(popup);
         popup.Dismissed += (_, _) => { if (_popup == popup) _popup = null; TrimWhenIdle(); };
-        popup.Closed += (_, _) => { if (_popup == popup) _popup = null; NotifyOnScreen(); };
+        popup.Closed += (_, _) => { if (_popup == popup) _popup = null; };
         popup.ShowPopup(placement);
-        NotifyOnScreen();
         return popup;
     }
 
@@ -123,12 +105,10 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
         {
             _quickSettings = new QuickSettingsPanelWindow();
             theme.Register(_quickSettings, static s => s.QuickSettingsPanelTheme);
-            _quickSettings.Closed += (_, _) => { _quickSettings = null; NotifyOnScreen(); };
+            _quickSettings.Closed += (_, _) => _quickSettings = null;
             _quickSettings.Hidden += (_, _) => TrimWhenIdle();
-            _quickSettings.Shown += (_, _) => NotifyOnScreen();
         }
         _quickSettings.Track(cards);
-        NotifyOnScreen();
     }
 
     /// <summary>Quick Settings is closing: the panel on top of it goes too.</summary>
@@ -141,8 +121,6 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     /// </summary>
     public void TrimWhenIdle()
     {
-        // Every window and panel calls this when it closes or hides.
-        NotifyOnScreen();
         if (_trimTimer is null)
         {
             _trimTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();

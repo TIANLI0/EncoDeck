@@ -63,7 +63,6 @@ public interface IDeviceManager : IDeviceCommandService, IAdvancedDeviceCommands
     /// Whether an EncoDeck window or panel is on screen. Earbuds that take one control connection at a time (Xiaomi)
     /// have it released a few seconds after nothing is shown, so the phone's app can connect, and reopened on demand.
     /// </summary>
-    void SetControlDemand(bool shown);
 
     /// <summary>
     /// Closes the active earbuds' control channel and link watch, waits until their Classic link is down, then opens
@@ -128,7 +127,6 @@ public sealed class DeviceManager : IDeviceManager
     private long _startedAt;
     private IReadOnlyList<PairedDevice> _bridgeDevices = [];
     /// <summary>Whether EncoDeck shows the device; true until the app reports otherwise (tools without windows keep control).</summary>
-    private volatile bool _controlDemand = true;
 
     /// <summary>How long a command waits for a released control channel to open again.</summary>
     private static readonly TimeSpan ControlReopenTimeout = TimeSpan.FromSeconds(12);
@@ -265,16 +263,11 @@ public sealed class DeviceManager : IDeviceManager
         await ReselectAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    public void SetControlDemand(bool shown)
-    {
-        _controlDemand = shown;
-        _active?.Supervisor?.SetDemand(shown);
-    }
-
     public void NotifySystemResumed()
     {
         // Sockets opened before sleep are often dead without an error; force a clean reconnect.
-        _active?.Supervisor?.RequestReconnect();
+        if (_active?.Supervisor is { ReleasesWhenIdle: false } supervisor)
+            supervisor.RequestReconnect();
         PageIfStranded();
     }
 
@@ -415,7 +408,6 @@ public sealed class DeviceManager : IDeviceManager
                     var viaConnector = new BridgeRoutingConnector(new NoWindowsConnector(), carrier, bridgedOnly);
                     var idle = new ControlChannelSupervisor(choice.Identity, viaBridge, bridgedOnly, viaConnector, _store, _policy, _allowExperimental, _loggers, trace: _trace,
                         idleState: DeviceConnectionState.DisconnectedByUser);
-                    idle.SetDemand(_controlDemand);
                     _active = new ActiveDevice(choice.Identity, bridgedOnly, idle);
                     idle.Start();
                 }
@@ -473,7 +465,6 @@ public sealed class DeviceManager : IDeviceManager
                 connector = new BridgeRoutingConnector(_connector, bridge, bridged);
             }
             var supervisor = new ControlChannelSupervisor(choice.Identity, controllable, supervised, connector, _store, _policy, _allowExperimental, _loggers, trace: _trace);
-            supervisor.SetDemand(_controlDemand);
             var identity = choice.Identity;
             supervisor.LinkConnected += (_, _) => ActiveDeviceLinkConnected?.Invoke(this, identity);
             supervisor.CaseLidOpened += (_, _) => ActiveDeviceCaseLidOpened?.Invoke(this, identity);

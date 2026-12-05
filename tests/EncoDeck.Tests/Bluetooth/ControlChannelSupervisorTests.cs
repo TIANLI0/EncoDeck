@@ -143,6 +143,7 @@ public class ControlChannelSupervisorTests
         var profile = new StartupProfile(() => throw new IOException("Xiaomi control write timed out"), inner: redmi);
         var (supervisor, store) = Create(link, connector, profile);
         await using var _ = supervisor;
+        using var lease = supervisor.AcquireLease();
         supervisor.Start();
         await WaitFor(store, DeviceConnectionState.ControlUnavailable);
 
@@ -168,6 +169,7 @@ public class ControlChannelSupervisorTests
             ? throw new IOException("Xiaomi control write timed out") : Task.FromResult(true), inner: redmi);
         var (supervisor, store) = Create(link, connector, profile);
         await using var _ = supervisor;
+        using var lease = supervisor.AcquireLease();
         supervisor.Start();
         await WaitFor(store, DeviceConnectionState.ControlReady);
         supervisor.RequestReconnect();
@@ -190,13 +192,12 @@ public class ControlChannelSupervisorTests
     private static StartupProfile ReadyXiaomi() => new(() => Task.FromResult(true), inner: EncoDeck.Protocol.Brands.Xiaomi.XiaomiDeviceProfile.Redmi);
 
     [Fact]
-    public async Task Xiaomi_NothingShown_ReleasesTheIdleChannel_AndStaysReady()
+    public async Task Xiaomi_InitialRead_ReleasesTheIdleChannel_AndStaysReady()
     {
         var link = new FakeLink(true);
         var connector = new FakeConnector();
         var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMilliseconds(60));
         await using var _ = supervisor;
-        supervisor.SetDemand(false);
         supervisor.Start();
 
         // The first session after the link comes up still opens (battery for the popup), then is left to the phone.
@@ -215,7 +216,6 @@ public class ControlChannelSupervisorTests
         var connector = new FakeConnector();
         var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMilliseconds(60));
         await using var _ = supervisor;
-        supervisor.SetDemand(false);
         supervisor.Start();
         await OppoDeviceControllerTests.WaitUntil(() => connector.LastDevice?.Channel.IsDisposed == true, 3000);
 
@@ -234,20 +234,39 @@ public class ControlChannelSupervisorTests
     }
 
     [Fact]
-    public async Task Xiaomi_ShownAgain_ReopensAndHoldsTheChannel()
+    public async Task Xiaomi_ManualRetry_ReadsOnceAndReleasesTheChannel()
     {
         var link = new FakeLink(true);
         var connector = new FakeConnector();
         var (supervisor, _) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMilliseconds(60));
-        await using var __ = supervisor;
-        supervisor.SetDemand(false);
+        await using var _ = supervisor;
         supervisor.Start();
         await OppoDeviceControllerTests.WaitUntil(() => connector.LastDevice?.Channel.IsDisposed == true, 3000);
 
-        supervisor.SetDemand(true);
-        await OppoDeviceControllerTests.WaitUntil(() => supervisor.Controller is not null, 3000);
+        supervisor.RequestReconnect();
+        await OppoDeviceControllerTests.WaitUntil(() => connector.Attempts == 2 && connector.LastDevice?.Channel.IsDisposed == true, 3000);
         await Task.Delay(200, TestContext.Current.CancellationToken);
-        Assert.NotNull(supervisor.Controller);
+        Assert.Null(supervisor.Controller);
+        Assert.Equal(2, connector.Attempts);
+    }
+
+    [Fact]
+    public async Task Xiaomi_InitialReadFails_DoesNotKeepTryingToTakeTheChannel()
+    {
+        var link = new FakeLink(true);
+        var connector = new FakeConnector { FailWith = ChannelOpenStatus.ConnectFailed };
+        var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMilliseconds(60));
+        await using var _ = supervisor;
+        supervisor.Start();
+
+        await WaitFor(store, DeviceConnectionState.ControlUnavailable);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Assert.Equal(1, connector.Attempts);
+
+        connector.FailWith = null;
+        supervisor.RequestReconnect();
+        await WaitFor(store, DeviceConnectionState.ControlReady);
+        await OppoDeviceControllerTests.WaitUntil(() => connector.LastDevice?.Channel.IsDisposed == true, 3000);
         Assert.Equal(2, connector.Attempts);
     }
 
@@ -259,7 +278,6 @@ public class ControlChannelSupervisorTests
         // Long idle time: the session is still held when the other host takes the channel.
         var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromSeconds(30));
         await using var _ = supervisor;
-        supervisor.SetDemand(false);
         supervisor.Start();
         await WaitFor(store, DeviceConnectionState.ControlReady);
         await OppoDeviceControllerTests.WaitUntil(() => supervisor.Controller is not null, 3000);
@@ -278,7 +296,6 @@ public class ControlChannelSupervisorTests
         var connector = new FakeConnector();
         var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMilliseconds(60));
         await using var _ = supervisor;
-        supervisor.SetDemand(false);
         supervisor.Start();
         await OppoDeviceControllerTests.WaitUntil(() => connector.LastDevice?.Channel.IsDisposed == true, 3000);
 
@@ -290,13 +307,12 @@ public class ControlChannelSupervisorTests
     }
 
     [Fact]
-    public async Task OtherBrands_KeepTheChannelWithNothingShown()
+    public async Task OtherBrands_KeepTheChannelWithoutCommands()
     {
         var link = new FakeLink(true);
         var connector = new FakeConnector();
         var (supervisor, store) = CreateShared(link, connector, new OppoDeviceProfile(OppoModels.EncoX4), TimeSpan.FromMilliseconds(60));
         await using var _ = supervisor;
-        supervisor.SetDemand(false);
         supervisor.Start();
         await WaitFor(store, DeviceConnectionState.ControlReady);
         await Task.Delay(250, TestContext.Current.CancellationToken);

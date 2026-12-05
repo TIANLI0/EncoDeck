@@ -39,15 +39,15 @@ internal sealed partial class XiaomiDeviceController
     /// <summary>Some settings are applied a moment after the acknowledgement; one later readback decides.</summary>
     private static readonly TimeSpan LateApplyDelay = TimeSpan.FromMilliseconds(1500);
 
-    private async Task ReadFeaturesAsync(bool discover, CancellationToken ct)
+    private async Task ReadFeaturesAsync(bool discover, TimeSpan timeout, CancellationToken ct)
     {
         foreach (ushort id in FeatureIds)
         {
             if (!discover && !_profile.HasConfig(id)) continue;
-            await ReadValueAsync(id, discover ? ProbeTimeout : RequestTimeout, ct).ConfigureAwait(false);
+            await ReadValueAsync(id, timeout, ct).ConfigureAwait(false);
         }
         if (discover || _profile.HasConfig(XiaomiConfig.WearDetectionSwitch))
-            await ReadWearDetectionAsync(discover ? ProbeTimeout : RequestTimeout, ct).ConfigureAwait(false);
+            await ReadWearDetectionAsync(timeout, ct).ConfigureAwait(false);
     }
 
     private void ApplyFeatures(XiaomiFrame frame)

@@ -12,6 +12,8 @@ namespace EncoDeck.Protocol.Oppo.Models;
 /// </summary>
 public static class OppoModels
 {
+    public const uint RealmeBudsAir5ProductId = 0x062012;
+
     private const string X4Hw = "Verified on Enco X4 (fw 116/116/100)";
     private const string X4Official = "Official client implementation for 06EC10";
 

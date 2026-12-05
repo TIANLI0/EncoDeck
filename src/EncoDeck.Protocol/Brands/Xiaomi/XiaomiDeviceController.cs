@@ -57,8 +57,9 @@ internal sealed partial class XiaomiDeviceController : BrandControllerBase
             Logger.LogInformation("Xiaomi earbuds did not answer the device-info query");
             return false;
         }
-        Logger.LogInformation("Xiaomi handshake: discovering settings");
-        await ReadFeaturesAsync(discover: true, cancellationToken).ConfigureAwait(false);
+        bool discover = !Context.ReuseDiscoveredCapabilities;
+        Logger.LogInformation("Xiaomi handshake: {Settings}", discover ? "discovering settings" : "refreshing confirmed settings");
+        await ReadFeaturesAsync(discover, ProbeTimeout, cancellationToken).ConfigureAwait(false);
         Logger.LogInformation("Xiaomi handshake completed");
         return true;
     }
@@ -68,7 +69,7 @@ internal sealed partial class XiaomiDeviceController : BrandControllerBase
     private async Task<CommandResult> RefreshCoreAsync(CancellationToken cancellationToken)
     {
         bool info = await ReadTargetInfoAsync(cancellationToken).ConfigureAwait(false);
-        await ReadFeaturesAsync(discover: false, cancellationToken).ConfigureAwait(false);
+        await ReadFeaturesAsync(discover: false, RequestTimeout, cancellationToken).ConfigureAwait(false);
         return info ? CommandResult.Ok : new CommandResult(CommandStatus.Timeout, "The earbuds did not answer the device-info query.");
     }
 

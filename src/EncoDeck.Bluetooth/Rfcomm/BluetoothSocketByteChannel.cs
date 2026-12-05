@@ -6,16 +6,25 @@ using EncoDeck.Protocol.Transport;
 
 namespace EncoDeck.Bluetooth.Rfcomm;
 
-/// <summary>Windows AF_BTH stream for a model's known RFCOMM channel when SDP does not expose it.</summary>
-internal sealed class BluetoothSocketByteChannel(Socket socket, uint channel, string label = "MOONDROP") : IDuplexByteChannel
+/// <summary>Windows AF_BTH stream connected by service UUID or RFCOMM channel.</summary>
+internal sealed class BluetoothSocketByteChannel(Socket socket, string description) : IDuplexByteChannel
 {
     private int _disposed;
 
-    public string Description => $"RFCOMM {label} channel {channel}";
+    public string Description => description;
 
-    internal static async Task<ChannelOpenResult> OpenAsync(ulong address, uint channel, CancellationToken cancellationToken, string label = "MOONDROP")
+    internal static Task<ChannelOpenResult> OpenAsync(ulong address, uint channel, CancellationToken cancellationToken, string label = "MOONDROP")
     {
         if (channel is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(channel));
+        return ConnectAsync(new BluetoothEndPoint(address, Guid.Empty, channel), MoondropConstants.SppServiceId,
+            $"RFCOMM {label} channel {channel}", cancellationToken);
+    }
+
+    internal static Task<ChannelOpenResult> OpenAsync(ulong address, Guid serviceUuid, CancellationToken cancellationToken) =>
+        ConnectAsync(new BluetoothEndPoint(address, serviceUuid, 0), serviceUuid, $"RFCOMM Winsock {serviceUuid:D}", cancellationToken);
+
+    private static async Task<ChannelOpenResult> ConnectAsync(BluetoothEndPoint endpoint, Guid serviceUuid, string description, CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         var socket = new Socket((AddressFamily)32, SocketType.Stream, (ProtocolType)3);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -25,9 +34,9 @@ internal sealed class BluetoothSocketByteChannel(Socket socket, uint channel, st
         {
             // Socket.ConnectAsync uses ConnectEx, which the Windows Bluetooth provider rejects.
             // Ordinary Winsock connect runs off the UI thread; disposal cancels the blocking call.
-            await Task.Run(() => socket.Connect(new BluetoothEndPoint(address, channel)), timeout.Token).ConfigureAwait(false);
+            await Task.Run(() => socket.Connect(endpoint), timeout.Token).ConfigureAwait(false);
             timeout.Token.ThrowIfCancellationRequested();
-            return new ChannelOpenResult(ChannelOpenStatus.Opened, new BluetoothSocketByteChannel(socket, channel, label), MoondropConstants.SppServiceId, null);
+            return new ChannelOpenResult(ChannelOpenStatus.Opened, new BluetoothSocketByteChannel(socket, description), serviceUuid, null);
         }
         catch (Exception ex) when (ex is SocketException or ObjectDisposedException or OperationCanceledException)
         {
@@ -35,7 +44,7 @@ internal sealed class BluetoothSocketByteChannel(Socket socket, uint channel, st
             cancellationToken.ThrowIfCancellationRequested();
             return ChannelOpenResult.Failed(ChannelOpenStatus.ConnectFailed, timeout.IsCancellationRequested
                 ? "RFCOMM connection timed out."
-                : $"RFCOMM channel {channel}: {ex.Message} (0x{ex.HResult:X8})");
+                : $"{description}: {ex.Message} (0x{ex.HResult:X8})");
         }
         catch
         {
@@ -68,8 +77,8 @@ internal sealed class BluetoothSocketByteChannel(Socket socket, uint channel, st
     }
 
     // SOCKADDR_BTH is packed: AF_BTH(2), BTH_ADDR(8), service GUID(16), channel(4).
-    // The service GUID is ignored when a nonzero RFCOMM channel is specified.
-    private sealed class BluetoothEndPoint(ulong address, uint channel) : EndPoint
+    // With channel 0, Winsock looks up the service UUID over SDP.
+    internal sealed class BluetoothEndPoint(ulong address, Guid serviceUuid, uint channel) : EndPoint
     {
         public override AddressFamily AddressFamily => (AddressFamily)32;
 
@@ -77,6 +86,8 @@ internal sealed class BluetoothSocketByteChannel(Socket socket, uint channel, st
         {
             var result = new SocketAddress(AddressFamily, 30);
             for (int i = 0; i < 8; i++) result[i + 2] = (byte)(address >> (8 * i));
+            var uuidBytes = serviceUuid.ToByteArray();
+            for (int i = 0; i < uuidBytes.Length; i++) result[i + 10] = uuidBytes[i];
             for (int i = 0; i < 4; i++) result[i + 26] = (byte)(channel >> (8 * i));
             return result;
         }

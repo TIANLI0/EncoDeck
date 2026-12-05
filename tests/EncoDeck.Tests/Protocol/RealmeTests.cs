@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using EncoDeck.Bluetooth.Rfcomm;
 using EncoDeck.Core.Capabilities;
 using EncoDeck.Core.Commands;
 using EncoDeck.Core.Devices;
@@ -26,6 +27,34 @@ public class RealmeTests
 
     private static OppoDeviceProfile Match(string name) =>
         Assert.IsType<OppoDeviceProfile>(Registry.Match(new DeviceIdentity("dev", name, new BluetoothAddress(0x0011223344AA))));
+
+    [Theory]
+    [InlineData(true, "2000 6655443322110000 9A07000002D1E1119B2300025B00A5A5 00000000")]
+    [InlineData(false, "2000 6655443322110000 00000000000000000000000000000000 0F000000")]
+    public void WinsockEndpoint_EncodesServiceUuidOrFixedChannel(bool resolveService, string expected)
+    {
+        var endpoint = new BluetoothSocketByteChannel.BluetoothEndPoint(0x112233445566,
+            resolveService ? OppoServiceUuids.Secondary : Guid.Empty, resolveService ? 0u : 15u);
+        var address = endpoint.Serialize();
+        Assert.Equal(Convert.FromHexString(expected.Replace(" ", "")), Enumerable.Range(0, address.Size).Select(i => address[i]).ToArray());
+    }
+
+    [Fact]
+    public async Task BudsAir5_WaitsBeforeSendingTheFirstHandshake()
+    {
+        var device = new FakeOppoDevice();
+        var identity = new DeviceIdentity("air5", "realme Buds Air 5", new BluetoothAddress(0x112233445566));
+        var store = new DeviceStateStore();
+        store.Reset(DeviceState.Empty with { Device = identity });
+        await using var session = new OppoSession(device.Channel);
+        session.Start();
+        await using var controller = new OppoDeviceController(session, Match(identity.Name), identity, store);
+
+        var initialize = controller.InitializeAsync(Ct);
+        Assert.Empty(device.Channel.Written);
+        Assert.True(await initialize);
+        Assert.Equal(Convert.FromHexString("AA0700000001010000"), device.Channel.Written.First());
+    }
 
     [Theory]
     [InlineData("realme Buds T500 Pro", 0x066452u)]
