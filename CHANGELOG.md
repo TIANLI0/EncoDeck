@@ -4,6 +4,18 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.1-beta.3] - 2026-12-11 · Sony WH-CH720N 控制连接修复 / Sony WH-CH720N control connection fix
+
+### 修复
+
+- Sony WH-CH720N 已通过经典蓝牙连接，但 WinRT 无法解析 RFCOMM 控制通道时，EncoDeck 会通过 Winsock 按服务 UUID 连接，以恢复电量读取、降噪与其他耳机控制（[#28](https://github.com/TIANLI0/EncoDeck/issues/28)）。
+
+---
+
+### Fixed
+
+- EncoDeck now tries Winsock with the service UUID when the Sony WH-CH720N is connected over Classic Bluetooth and WinRT cannot resolve the RFCOMM control channel. This addresses unavailable battery readings, noise control, and other headset settings ([#28](https://github.com/TIANLI0/EncoDeck/issues/28)).
+
 ## [1.19.1-beta.2] - 2026-12-05 · realme 与 Redmi 耳机连接修复 / realme and Redmi connection fixes
 
 ### 修复

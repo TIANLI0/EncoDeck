@@ -254,8 +254,11 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
                 var resolvable = services.Services.Where(s => ResolveRfcommChannel(s.ConnectionServiceName) > 0).ToList();
                 if (SonyAkgProfiles.IsControlService(uuid) && resolvable.Count == 0)
                 {
-                    var diagnosis = await DiagnoseUnavailableSonyControlAsync(device, cancellationToken).ConfigureAwait(false);
-                    if (diagnosis is not null) return diagnosis;
+                    var diagnosis = await DiagnoseUnavailableSonyControlAsync(device, uuid, cancellationToken).ConfigureAwait(false);
+                    if (diagnosis is { Status: ChannelOpenStatus.ConnectFailed })
+                        connectFailure ??= diagnosis;
+                    else if (diagnosis is not null)
+                        return diagnosis;
                     continue;
                 }
 
@@ -324,6 +327,21 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
             ? SonyMdrV2Channel
             : null;
 
+    internal static async Task<ChannelOpenResult> OpenSonyRfcommFallbackAsync(
+        Guid serviceUuid, int? knownChannel,
+        Func<Guid, Task<ChannelOpenResult>> openByService,
+        Func<uint, Task<ChannelOpenResult>> openByChannel)
+    {
+        // WinRT can report channel 0 even when Winsock can resolve the service UUID (WH-CH720N, #28).
+        if (knownChannel is not { } channel)
+            return await openByService(serviceUuid).ConfigureAwait(false);
+
+        var direct = await openByChannel((uint)channel).ConfigureAwait(false);
+        return direct.Status == ChannelOpenStatus.Opened
+            ? direct with { ServiceUuid = SonyAkgProfiles.PrimaryServiceUuid }
+            : direct;
+    }
+
     private const string SonyLeAudioOnly = "The headset is linked over LE Audio and its control service cannot be opened in this mode.";
 
     /// <summary>The headset is on LE Audio and no control transport opened; the UI explains how to switch it to Classic.</summary>
@@ -385,25 +403,29 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
     }
 
     /// <summary>
-    /// Explains why the Sony control service cannot be reached, instead of reporting a bare
-    /// "service not found": a headset linked over LE Audio exposes no classic RFCOMM endpoint.
-    /// Returns null when the normal failure path should report instead.
+    /// Tries the alternate RFCOMM connection when the classic link is up but WinRT has no channel.
+    /// With the classic link down, reports the link state instead of a missing service.
     /// </summary>
-    private async Task<ChannelOpenResult?> DiagnoseUnavailableSonyControlAsync(BluetoothDevice device, CancellationToken cancellationToken)
+    private async Task<ChannelOpenResult?> DiagnoseUnavailableSonyControlAsync(
+        BluetoothDevice device, Guid serviceUuid, CancellationToken cancellationToken)
     {
         if (device.ConnectionStatus == BluetoothConnectionStatus.Connected)
         {
-            // The classic link is up, so the channel exists; Windows' SDP cache is what is stale.
-            if (KnownSonyControlChannel(device.Name) is not { } knownChannel) return null;
+            var knownChannel = KnownSonyControlChannel(device.Name);
+            var address = device.BluetoothAddress;
             _logger.LogInformation(
-                "Sony SDP reports no resolvable channel although the classic link is up; trying the known RFCOMM channel {Channel}",
-                knownChannel);
-            var direct = await BluetoothSocketByteChannel.OpenAsync(device.BluetoothAddress, (uint)knownChannel, cancellationToken, "Sony MDR").ConfigureAwait(false);
-            if (direct.Status == ChannelOpenStatus.Opened) return direct with { ServiceUuid = SonyAkgProfiles.PrimaryServiceUuid };
-            _logger.LogInformation("Known Sony RFCOMM channel {Channel} failed: {Detail}", knownChannel, direct.Detail);
+                "Sony WinRT SDP reports no resolvable channel for {Service}; trying {Fallback}",
+                serviceUuid, knownChannel is { } channel ? $"RFCOMM channel {channel}" : "Winsock by service UUID");
+            var rfcomm = await OpenSonyRfcommFallbackAsync(serviceUuid, knownChannel,
+                uuid => BluetoothSocketByteChannel.OpenAsync(address, uuid, cancellationToken),
+                port => BluetoothSocketByteChannel.OpenAsync(address, port, cancellationToken, "Sony MDR")).ConfigureAwait(false);
+            if (rfcomm.Status == ChannelOpenStatus.Opened) return rfcomm;
+            _logger.LogInformation("Sony RFCOMM fallback for {Service} failed: {Detail}", serviceUuid, rfcomm.Detail);
+            if (knownChannel is null) return rfcomm;
+
             // The RFCOMM endpoint is unusable even with the link up; the LE Audio control service
             // carries the identical MDR v2 stream and is the remaining transport.
-            var gatt = await SonyGattByteChannel.OpenAsync(device.BluetoothAddress, cancellationToken).ConfigureAwait(false);
+            var gatt = await SonyGattByteChannel.OpenAsync(address, cancellationToken).ConfigureAwait(false);
             if (gatt.Status == ChannelOpenStatus.Opened)
             {
                 _logger.LogInformation("Sony control channel opened over LE Audio GATT (classic SDP unresolved).");

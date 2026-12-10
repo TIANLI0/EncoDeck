@@ -85,4 +85,40 @@ public sealed class SonyControlConnectionTests
         Assert.Null(RfcommChannelConnector.KnownSonyControlChannel("WF-1000XM5"));
         Assert.Null(RfcommChannelConnector.KnownSonyControlChannel(null));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnresolvedWhCh720nChannelUsesTheRequestedServiceUuid(bool useLegacyService)
+    {
+        var serviceUuid = useLegacyService ? SonyAkgProfiles.LegacyServiceUuid : SonyAkgProfiles.PrimaryServiceUuid;
+        var knownChannel = RfcommChannelConnector.KnownSonyControlChannel("WH-CH720N");
+        await using var peer = new SonyConnectionTests.Peer();
+
+        var result = await RfcommChannelConnector.OpenSonyRfcommFallbackAsync(serviceUuid, knownChannel,
+            uuid => Task.FromResult(new ChannelOpenResult(ChannelOpenStatus.Opened, peer, uuid, null)),
+            _ => throw new InvalidOperationException("WH-CH720N should connect by service UUID."));
+
+        Assert.Equal(ChannelOpenStatus.Opened, result.Status);
+        Assert.Equal(serviceUuid, result.ServiceUuid);
+        Assert.Same(peer, result.Channel);
+    }
+
+    [Fact]
+    public async Task UnresolvedWh1000Xm5ChannelUsesTheVerifiedChannelAndReportsThePrimaryService()
+    {
+        var knownChannel = RfcommChannelConnector.KnownSonyControlChannel("WH-1000XM5");
+        await using var peer = new SonyConnectionTests.Peer();
+
+        var result = await RfcommChannelConnector.OpenSonyRfcommFallbackAsync(SonyAkgProfiles.PrimaryServiceUuid, knownChannel,
+            _ => throw new InvalidOperationException("WH-1000XM5 should connect on its verified channel."),
+            channel =>
+            {
+                Assert.Equal(9u, channel);
+                return Task.FromResult(new ChannelOpenResult(ChannelOpenStatus.Opened, peer, null, null));
+            });
+
+        Assert.Equal(SonyAkgProfiles.PrimaryServiceUuid, result.ServiceUuid);
+        Assert.Same(peer, result.Channel);
+    }
 }
