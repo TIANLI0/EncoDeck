@@ -18,8 +18,8 @@ internal sealed partial class XiaomiDeviceController
     /// </summary>
     private static readonly ushort[] FeatureIds =
     [
-        XiaomiConfig.Noise, XiaomiConfig.AdaptiveAnc, XiaomiConfig.EqualizerPreset, XiaomiConfig.CustomEqualizer,
-        XiaomiConfig.DualConnection, XiaomiConfig.AutoAnswer, XiaomiConfig.Gestures, XiaomiConfig.WearState,
+        XiaomiConfig.DualConnection, XiaomiConfig.Noise, XiaomiConfig.AdaptiveAnc, XiaomiConfig.EqualizerPreset, XiaomiConfig.CustomEqualizer,
+        XiaomiConfig.AutoAnswer, XiaomiConfig.Gestures, XiaomiConfig.WearState,
         XiaomiConfig.Spatial, XiaomiConfig.LowLatency, XiaomiConfig.PromptVolume, XiaomiConfig.SpatialEngine,
         XiaomiConfig.SpatialScene,
     ];
@@ -39,12 +39,14 @@ internal sealed partial class XiaomiDeviceController
     /// <summary>Some settings are applied a moment after the acknowledgement; one later readback decides.</summary>
     private static readonly TimeSpan LateApplyDelay = TimeSpan.FromMilliseconds(1500);
 
-    private async Task ReadFeaturesAsync(bool discover, TimeSpan timeout, CancellationToken ct)
+    private async Task ReadFeaturesAsync(bool discover, TimeSpan timeout, CancellationToken ct, bool backgroundRead = false)
     {
         foreach (ushort id in FeatureIds)
         {
             if (!discover && !_profile.HasConfig(id)) continue;
-            await ReadValueAsync(id, timeout, ct).ConfigureAwait(false);
+            var value = await ReadValueAsync(id, timeout, ct).ConfigureAwait(false);
+            // Don't spend up to 800 ms per unsupported setting while the phone is waiting for control.
+            if (backgroundRead && id == XiaomiConfig.DualConnection && value is [1]) return;
         }
         if (discover || _profile.HasConfig(XiaomiConfig.WearDetectionSwitch))
             await ReadWearDetectionAsync(timeout, ct).ConfigureAwait(false);

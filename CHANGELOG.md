@@ -4,6 +4,20 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.1-beta.4] - 2026-12-13 · 小米 / Redmi 双连时优先使用手机 App / Phone app priority for Xiaomi and Redmi multipoint
+
+### 修复
+
+- 针对 Redmi Buds 8 Pro 双连时小米耳机 App 反复显示断开的问题，EncoDeck 首次检测到双连已开启后会立即释放控制通道，并记住这副耳机的状态。之后启动或重连时不再自动打开控制通道，也不再主动维持小米 / Redmi 耳机的低功耗蓝牙连接（[#26](https://github.com/TIANLI0/EncoDeck/issues/26)）。
+- 需要在电脑上操作时，在主页或快捷面板点击“读取耳机设置”。操作期间手机 App 可能短暂断开，操作结束后会立即释放通道。如果已在手机上关闭双连，手动读取一次即可恢复自动读取。此改动仍待真机验证。
+
+---
+
+### Fixed
+
+- To reduce Xiaomi Earbuds app disconnects on REDMI Buds 8 Pro, EncoDeck releases control as soon as it detects multipoint and remembers the setting per device. Subsequent launches and reconnects skip automatic control connections. EncoDeck also leaves Xiaomi and Redmi Bluetooth LE links to Windows ([#26](https://github.com/TIANLI0/EncoDeck/issues/26)).
+- Select “Read settings” on Home or the quick panel to use PC controls. The phone app may disconnect briefly during an operation. EncoDeck releases control immediately afterward. If you turn off multipoint on your phone, read settings once to restore automatic reads. Hardware verification is pending.
+
 ## [1.19.1-beta.3] - 2026-12-11 · Sony WH-CH720N 控制连接修复 / Sony WH-CH720N control connection fix
 
 ### 修复

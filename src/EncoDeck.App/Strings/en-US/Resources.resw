@@ -42,6 +42,10 @@
   <data name="Device_None" xml:space="preserve"><value>No earbuds</value></data>
   <data name="Connection_NotDetected" xml:space="preserve"><value>No supported earbuds</value></data>
   <data name="Connection_PairedNotConnected" xml:space="preserve"><value>Paired, not connected</value></data>
+  <data name="Connection_ControlStandby" xml:space="preserve"><value>Connected · Phone priority</value></data>
+  <data name="Home_PhonePriority.Title" xml:space="preserve"><value>Xiaomi Earbuds app priority</value></data>
+  <data name="Home_PhonePriority.Message" xml:space="preserve"><value>Multipoint was on at the last check. Read settings to use the controls on this PC. The phone app may disconnect briefly.</value></data>
+  <data name="Xiaomi_ReadSettings.Content" xml:space="preserve"><value>Read settings</value></data>
   <data name="Connection_AudioConnected" xml:space="preserve"><value>Connected, preparing controls</value></data>
   <data name="Connection_UsbReceiverConnected" xml:space="preserve"><value>USB receiver connected</value></data>
   <data name="Connection_UsbHeadsetConnected" xml:space="preserve"><value>Headset connected wirelessly via USB receiver</value></data>

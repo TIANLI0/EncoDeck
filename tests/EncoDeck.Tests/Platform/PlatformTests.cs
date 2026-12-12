@@ -274,6 +274,49 @@ public class DeviceStateCacheTests
     private static readonly DeviceIdentity X4 = new("dev-x4", "OPPO Enco X4", new BluetoothAddress(0x112233445566));
 
     [Fact]
+    public void XiaomiMultipoint_RemembersOnlyConfirmedStatePerDevice_AndClearsWhenDisabled()
+    {
+        string dir = Directory.CreateTempSubdirectory("encodeck-test").FullName;
+        try
+        {
+            string path = Path.Combine(dir, "cache.json");
+            var identity = X4 with { Name = "REDMI Buds 8 Pro" };
+            var blank = DeviceState.Empty with { Device = identity, Profile = EncoDeck.Protocol.Brands.Xiaomi.XiaomiDeviceProfile.Redmi };
+            var store = new DeviceStateStore();
+            var toggle = DeviceToggle.DualDeviceConnection;
+            void Report(bool enabled, StateSource source) => store.TryUpdate(identity.DeviceId, s => s with
+            {
+                Toggles = s.Toggles.SetItem(toggle, Observed.From(enabled, DateTimeOffset.UtcNow, source)),
+            });
+
+            using (var cache = new DeviceStateCache(path, store, NullLogger<DeviceStateCache>.Instance))
+            {
+                cache.Start();
+                store.Reset(blank);
+                Report(true, StateSource.QueryResponse);
+                Report(false, StateSource.Optimistic);
+            }
+            using (var cache = new DeviceStateCache(path, store, NullLogger<DeviceStateCache>.Instance))
+            {
+                cache.Start();
+                store.Reset(blank with { Device = identity with { DeviceId = "other-redmi" } });
+                Assert.Empty(store.Current.Toggles);
+                store.Reset(blank);
+                Assert.True(store.Current.Toggles[toggle].Value);
+                Assert.Equal(StateSource.Cache, store.Current.Toggles[toggle].Source);
+                Report(false, StateSource.CommandConfirmation);
+            }
+            using (var cache = new DeviceStateCache(path, store, NullLogger<DeviceStateCache>.Instance))
+            {
+                cache.Start();
+                store.Reset(blank);
+                Assert.Empty(store.Current.Toggles);
+            }
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void ConfirmedReadings_AreRestoredAsCacheOnNextStart()
     {
         string dir = Directory.CreateTempSubdirectory("encodeck-test").FullName;

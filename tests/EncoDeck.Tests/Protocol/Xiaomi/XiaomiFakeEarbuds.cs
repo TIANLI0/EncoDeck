@@ -36,6 +36,7 @@ internal sealed class XiaomiFakeEarbuds : IDuplexByteChannel
     private byte _deviceSequence;
 
     public string Description => "simulated Xiaomi earbuds";
+    public bool IsDisposed => _channel.IsDisposed;
 
     /// <summary>Config values, initialised from the REDMI Buds 6 Pro capture.</summary>
     public Dictionary<ushort, byte[]> Values { get; } = new()

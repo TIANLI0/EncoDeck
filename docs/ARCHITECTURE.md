@@ -71,7 +71,7 @@ ControlConnecting ─成功─► ControlReady ─通道掉线且链路仍在─
 
 同一时间最多一个连接尝试；没有无限高速重连。系统从睡眠唤醒时（`PowerManager.SystemSuspendStatusChanged`）主动重建通道，因为睡眠前的 socket 常常“假活”。
 
-**单控制连接的耳机（小米 / Redmi）**：蓝牙链路建立后尝试读取一次电量和设置，之后由用户命令或手动重试打开通道。命令持有租约（`AcquireLease` / `WaitForControllerAsync`，最长等 12 s），在同一链路上重开时只刷新已确认的设置。空闲 500 ms 后关闭控制通道，界面继续显示耳机最后报告的值。窗口和面板的可见性不影响通道；后台读取失败或通道被手机接管时，无命令则不自动重连。
+**小米 / Redmi 的控制通道**由手机和电脑共享。Windows 管理音频链路，EncoDeck 只监听 LE 连接变化，不请求持续保活。若上次确认双连已开启，链路建立后直接进入 ControlStandby，不打开控制通道。否则先读设备信息和双连开关，发现双连已开启就结束探测并进入待命。DeviceStateCache 按设备保存已确认的双连状态。用户手动读取时执行完整探测，命令持有租约（`AcquireLease` / `WaitForControllerAsync`，最长等 12 s），在同一链路上重开时只刷新已确认的设置。双连开启时，最后一个命令结束即释放通道，连接失败不循环重试。其余情况空闲 500 ms 后释放。界面保留最后读到的值。
 
 ## 设备 Profile 与能力系统
 

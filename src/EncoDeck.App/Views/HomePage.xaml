@@ -117,6 +117,15 @@
                     </StackPanel>
                 </Border>
 
+                <InfoBar x:Uid="Home_PhonePriority" Margin="0,0,0,16" IsClosable="False"
+                         IsOpen="{x:Bind ViewModel.IsControlStandby, Mode=OneWay}"
+                         Visibility="{x:Bind ViewModel.IsControlStandby, Mode=OneWay}"
+                         Title="Phone app priority" Message="Read settings when you need to control the earbuds from this PC.">
+                    <InfoBar.ActionButton>
+                        <HyperlinkButton x:Uid="Xiaomi_ReadSettings" Content="Read settings" Command="{x:Bind ViewModel.ReconnectCommand}" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
                 <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16" Visibility="{x:Bind ViewModel.IsControlUnavailable, Mode=OneWay}">
                     <StackPanel Spacing="8">
                         <TextBlock x:Uid="Home_Unavailable_Title" Text="Earbud controls are unavailable" Style="{StaticResource BodyStrongTextBlockStyle}" />

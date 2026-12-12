@@ -108,7 +108,8 @@
         <TextBlock x:Uid="Panel_NoDevice" Text="No supported earbuds paired." Style="{StaticResource SecondaryTextStyle}"
                    Visibility="{x:Bind services:Ui.Collapsed(ViewModel.HasDevice), Mode=OneWay}" />
 
-        <!-- Only when the control channel is unavailable. -->
+        <Button x:Uid="Xiaomi_ReadSettings" Content="Read settings" HorizontalAlignment="Right" Command="{x:Bind ViewModel.ReconnectCommand}"
+                Visibility="{x:Bind ViewModel.IsControlStandby, Mode=OneWay}" />
         <Button x:Uid="Panel_Reconnect" Content="Reconnect" HorizontalAlignment="Right" Command="{x:Bind ViewModel.ReconnectCommand}"
                 Visibility="{x:Bind ViewModel.IsControlUnavailable, Mode=OneWay}" />
     </StackPanel>

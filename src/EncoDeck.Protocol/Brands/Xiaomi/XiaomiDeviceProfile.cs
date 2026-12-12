@@ -21,6 +21,9 @@ public sealed class XiaomiDeviceProfile : IControllableProfile, IBrandGesturePro
 {
     private const string ProtocolNote = "Community protocol notes (BudsLink, redmi-buds-bar, mebuds); enabled after a live readback.";
 
+    // Let Windows own the audio links. Maintaining a GATT session would outlive our short control sessions.
+    public bool ManagesLeAudioLink => false;
+
     private readonly string[] _nameMarkers;
     private readonly int _score;
     private readonly XiaomiModelFeatures? _model;

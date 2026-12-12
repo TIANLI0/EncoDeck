@@ -43,12 +43,16 @@ public enum DeviceConnectionState
     /// when Windows links it again, until the user connects it in EncoDeck.
     /// </summary>
     DisconnectedByUser,
+
+    /// <summary>Audio is connected. Control is left to the phone until explicitly requested.</summary>
+    ControlStandby,
 }
 
 public static class DeviceConnectionStateExtensions
 {
     public static bool IsLinkUp(this DeviceConnectionState state) => state is
         DeviceConnectionState.AudioConnected or
+        DeviceConnectionState.ControlStandby or
         DeviceConnectionState.UsbHeadsetConnected or
         DeviceConnectionState.ControlConnecting or
         DeviceConnectionState.ControlReady or

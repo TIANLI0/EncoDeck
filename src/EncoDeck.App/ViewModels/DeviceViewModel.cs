@@ -148,6 +148,7 @@ public sealed partial class DeviceViewModel : ObservableObject
     [ObservableProperty] public partial string ConnectionText { get; set; } = string.Empty;
     [ObservableProperty] public partial bool IsReady { get; set; }
     [ObservableProperty] public partial bool IsBusyConnecting { get; set; }
+    [ObservableProperty] public partial bool IsControlStandby { get; set; }
     [ObservableProperty] public partial bool IsControlUnavailable { get; set; }
     [ObservableProperty] public partial bool IsLinkDown { get; set; }
     /// <summary>Bluetooth earbuds linked to this PC: "Disconnect" is offered.</summary>
@@ -502,6 +503,7 @@ public sealed partial class DeviceViewModel : ObservableObject
         ConnectionText = DescribeConnection(state.Connection);
         IsReady = state.Connection == DeviceConnectionState.ControlReady;
         IsBusyConnecting = IsChangingConnection || state.Connection is DeviceConnectionState.ControlConnecting or DeviceConnectionState.Reconnecting or DeviceConnectionState.AudioConnected;
+        IsControlStandby = state.Connection == DeviceConnectionState.ControlStandby;
         IsControlUnavailable = state.Connection == DeviceConnectionState.ControlUnavailable;
         // A dropped link leaves its "no response" error behind; it is stale once the session is back.
         if (HasError && state.Connection == DeviceConnectionState.ControlReady

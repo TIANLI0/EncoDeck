@@ -13,6 +13,8 @@ using EncoDeck.Protocol.Oppo.Models;
 using EncoDeck.Protocol.Transport;
 using EncoDeck.Tests.Fakes;
 using EncoDeck.Tests.Protocol;
+using EncoDeck.Tests.Protocol.Xiaomi;
+using EncoDeck.Protocol.Brands.Xiaomi;
 
 namespace EncoDeck.Tests.Bluetooth;
 
@@ -190,6 +192,107 @@ public class ControlChannelSupervisorTests
     }
 
     private static StartupProfile ReadyXiaomi() => new(() => Task.FromResult(true), inner: EncoDeck.Protocol.Brands.Xiaomi.XiaomiDeviceProfile.Redmi);
+
+    private sealed class XiaomiConnector(bool dual) : IChannelConnector
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<XiaomiFakeEarbuds> Sessions { get; } = new();
+
+        public Task<ChannelOpenResult> OpenAsync(string deviceId, IReadOnlyList<Guid> serviceUuids, CancellationToken cancellationToken)
+        {
+            var buds = new XiaomiFakeEarbuds();
+            buds.Values[XiaomiConfig.DualConnection] = [dual ? (byte)1 : (byte)0];
+            Sessions.Enqueue(buds);
+            return Task.FromResult(new ChannelOpenResult(ChannelOpenStatus.Opened, buds, serviceUuids[0], null));
+        }
+    }
+
+    [Fact]
+    public async Task Xiaomi_Multipoint_StopsAfterDualRead_ManualSyncDiscoversThenReleases_ReconnectStaysPassive()
+    {
+        var link = new FakeLink(true);
+        var connector = new XiaomiConnector(true);
+        var store = new DeviceStateStore();
+        var identity = X4 with { Name = "REDMI Buds 8 Pro" };
+        store.Reset(DeviceState.Empty with { Device = identity, Profile = XiaomiDeviceProfile.Redmi });
+        await using var supervisor = new ControlChannelSupervisor(identity, XiaomiDeviceProfile.Redmi, link, connector,
+            store, FastPolicy, linkSettleDelay: TimeSpan.Zero, idleRelease: TimeSpan.FromMinutes(1));
+        supervisor.Start();
+
+        await WaitFor(store, DeviceConnectionState.ControlStandby);
+        Assert.True(store.Current.Connection.IsLinkUp());
+        Assert.False(store.Current.Connection.CanSendCommands());
+        Assert.NotNull(store.Current.Battery.Left);
+        Assert.Null(supervisor.Controller);
+        var probe = Assert.Single(connector.Sessions);
+        await OppoDeviceControllerTests.WaitUntil(() => probe.IsDisposed, 3000);
+        var query = Assert.Single(probe.Snapshot(), f => f.OpCode == XiaomiProtocol.OpGetConfig);
+        Assert.Equal(XiaomiConfigCodec.ReadPayload(XiaomiConfig.DualConnection), query.Payload);
+        Assert.DoesNotContain(probe.Snapshot(), f => f.OpCode == XiaomiProtocol.OpRunInfo);
+
+        supervisor.RequestReconnect();
+        await WaitFor(store, DeviceConnectionState.ControlReady);
+        await OppoDeviceControllerTests.WaitUntil(() => connector.Sessions.Count == 2 && connector.Sessions.Last().IsDisposed, 3000);
+        Assert.NotNull(store.Current.NoiseControl);
+        Assert.Null(supervisor.Controller);
+
+        link.Set(false);
+        await WaitFor(store, DeviceConnectionState.Disconnected);
+        supervisor.RequestReconnect(); // a stale click while offline must not carry over
+        supervisor.RequestPage();
+        link.Set(true);
+        await WaitFor(store, DeviceConnectionState.ControlStandby);
+        link.SetLeAudio(true);
+        link.SetLinks(new(true, true, true, true));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(2, connector.Sessions.Count);
+        Assert.Equal(DeviceConnectionState.ControlStandby, store.Current.Connection);
+    }
+
+    [Fact]
+    public async Task Xiaomi_CachedMultipoint_DoesNotOpenOnStartup_AndCommandDoesNotFightPhone()
+    {
+        var link = new FakeLink(true);
+        var connector = new FakeConnector { FailWith = ChannelOpenStatus.ConnectFailed };
+        var (supervisor, store) = CreateShared(link, connector, ReadyXiaomi(), TimeSpan.FromMinutes(1));
+        await using var _ = supervisor;
+        store.TryUpdate(X4.DeviceId, s => s with
+        {
+            Toggles = s.Toggles.Add(DeviceToggle.DualDeviceConnection, Observed.From(true, DateTimeOffset.UtcNow, StateSource.Cache)),
+        });
+        supervisor.Start();
+        await WaitFor(store, DeviceConnectionState.ControlStandby);
+        Assert.Equal(0, connector.Attempts);
+        using (supervisor.AcquireLease())
+        {
+            Assert.Null(await supervisor.WaitForControllerAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Assert.Equal(DeviceConnectionState.ControlUnavailable, store.Current.Connection);
+            Assert.Equal(1, connector.Attempts);
+        }
+
+        connector.FailWith = null;
+        using (supervisor.AcquireLease())
+        {
+            Assert.NotNull(await supervisor.WaitForControllerAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+            Assert.False(connector.LastDevice!.Channel.IsDisposed);
+        }
+        await OppoDeviceControllerTests.WaitUntil(() => connector.LastDevice?.Channel.IsDisposed == true, 3000);
+        Assert.Equal(2, connector.Attempts);
+    }
+
+    [Fact]
+    public async Task Xiaomi_MultipointOff_AutomaticallyDiscoversSettings_WithoutMaintainingLe()
+    {
+        Assert.All(XiaomiProfiles.CreateBuiltIn(), p => Assert.False(p.ManagesLeAudioLink));
+        var connector = new XiaomiConnector(false);
+        var store = new DeviceStateStore();
+        var identity = X4 with { Name = "REDMI Buds 8 Pro" };
+        store.Reset(DeviceState.Empty with { Device = identity, Profile = XiaomiDeviceProfile.Redmi });
+        await using var supervisor = new ControlChannelSupervisor(identity, XiaomiDeviceProfile.Redmi, new FakeLink(true), connector, store);
+        supervisor.Start();
+        await WaitFor(store, DeviceConnectionState.ControlReady);
+        Assert.False(store.Current.Toggles[DeviceToggle.DualDeviceConnection].Value);
+        Assert.NotNull(store.Current.NoiseControl);
+    }
 
     [Fact]
     public async Task Xiaomi_InitialRead_ReleasesTheIdleChannel_AndStaysReady()

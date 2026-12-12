@@ -59,7 +59,7 @@ internal sealed partial class XiaomiDeviceController : BrandControllerBase
         }
         bool discover = !Context.ReuseDiscoveredCapabilities;
         Logger.LogInformation("Xiaomi handshake: {Settings}", discover ? "discovering settings" : "refreshing confirmed settings");
-        await ReadFeaturesAsync(discover, ProbeTimeout, cancellationToken).ConfigureAwait(false);
+        await ReadFeaturesAsync(discover, ProbeTimeout, cancellationToken, Context.BackgroundRead).ConfigureAwait(false);
         Logger.LogInformation("Xiaomi handshake completed");
         return true;
     }

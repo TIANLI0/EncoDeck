@@ -26,9 +26,9 @@ namespace EncoDeck.Bluetooth.Control;
 /// There is never more than one connection attempt in flight and never an unbounded retry loop.
 /// <para>
 /// Earbuds that accept only one control connection at a time (Xiaomi / Redmi: while this PC holds it, the phone's
-/// Xiaomi Earbuds app shows them as disconnected) get one read on a fresh link. After that, commands can
-/// open the channel with <see cref="AcquireLease"/>. Following <see cref="DefaultIdleRelease"/> without
-/// a command, the channel is released and <see cref="DeviceConnectionState.ControlReady"/> keeps the last values.
+/// Xiaomi Earbuds app shows them as disconnected) skip automatic reads when multipoint is known to be on.
+/// Otherwise they get one background read per link. A manual retry or command can still open the channel.
+/// After release, <see cref="DeviceConnectionState.ControlReady"/> keeps the last fully discovered values.
 /// </para>
 /// </summary>
 public sealed class ControlChannelSupervisor : IAsyncDisposable
@@ -136,6 +136,8 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
     /// <summary>User-initiated retry: resets the backoff and reconnects now.</summary>
     public void RequestReconnect()
     {
+        // A request made while disconnected must not take control from the phone on a later link.
+        if (_sharesControl && !_link.IsConnected) return;
         lock (_gate) _manualRetry = true;
         Wake();
     }
@@ -213,6 +215,13 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
         }
     }
 
+    private bool PhonePriority => _sharesControl && _store.Current is { Device: { } device } state
+        && device.DeviceId == _identity.DeviceId
+        && state.Toggles.GetValueOrDefault(DeviceToggle.DualDeviceConnection) is { Value: true } dual
+        && (dual.IsConfirmed || dual.Source == StateSource.Cache);
+
+    private TimeSpan IdleTimeout => PhonePriority ? TimeSpan.Zero : _idleRelease;
+
     private bool CanRetryAutomatically
     {
         get
@@ -229,7 +238,7 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
         lock (_gate)
         {
             if (_leases > 0) return null;
-            var remaining = _idleRelease - (_time.GetUtcNow() - _lastActivity);
+            var remaining = IdleTimeout - (_time.GetUtcNow() - _lastActivity);
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
     }
@@ -323,14 +332,15 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
                 attempt = 0;
                 exhausted = false;
                 linkWasUp = false;
+                if (_sharesControl) TakeManualRetry();
                 firstIteration = false;
                 _readySinceLink = false;
                 SetConnection(_idleState ?? (everLinked ? DeviceConnectionState.Disconnected : DeviceConnectionState.PairedNotConnected));
-                if (Interlocked.Exchange(ref _pageRequested, 0) == 1)
+                if (Interlocked.Exchange(ref _pageRequested, 0) == 1 && !PhonePriority)
                 {
                     _logger.LogInformation("Link down: paging the earbuds once over Classic control");
                     // Serves the session if it opens; otherwise back to waiting for the link.
-                    await ConnectAndServeAsync(ct).ConfigureAwait(false);
+                    await ConnectAndServeAsync(ct, backgroundRead: _sharesControl).ConfigureAwait(false);
                     continue;
                 }
                 await WaitAsync(wake, null, ct).ConfigureAwait(false);
@@ -346,8 +356,10 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
                 attempt = 0;
                 exhausted = false;
                 _readySinceLink = false;
-                initialRead = _sharesControl;
-                SetConnection(DeviceConnectionState.AudioConnected);
+                bool standby = PhonePriority;
+                initialRead = _sharesControl && !standby;
+                if (standby) _logger.LogInformation("Xiaomi multipoint enabled: leaving control to the phone until requested");
+                SetConnection(standby ? DeviceConnectionState.ControlStandby : DeviceConnectionState.AudioConnected);
                 if (!firstIteration)
                 {
                     await WaitAsync(wake, _linkSettleDelay, ct).ConfigureAwait(false);
@@ -380,11 +392,13 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
                 continue;
             }
 
+            bool backgroundRead = initialRead && !manualRetry && !CanRetryAutomatically;
             initialRead = false;
             // Cached controls stay available while a lease opens a new session.
             if (!_sharesControl || _store.Current.Connection != DeviceConnectionState.ControlReady)
                 SetConnection(DeviceConnectionState.ControlConnecting);
-            var outcome = await ConnectAndServeAsync(ct, reuseCapabilities: _sharesControl && _readySinceLink && !manualRetry).ConfigureAwait(false);
+            var outcome = await ConnectAndServeAsync(ct, reuseCapabilities: _sharesControl && _readySinceLink && !manualRetry,
+                backgroundRead: backgroundRead).ConfigureAwait(false);
             if (ct.IsCancellationRequested) break;
 
             switch (outcome)
@@ -402,6 +416,12 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
             {
                 // Lost (or not reopened) while nothing needs it, e.g. another host took it: no retries until wanted.
                 attempt = 0;
+                continue;
+            }
+            if (PhonePriority)
+            {
+                // A waiting command must fail promptly instead of competing with the phone through the retry loop.
+                exhausted = true;
                 continue;
             }
             attempt++;
@@ -482,7 +502,7 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
         Released,
     }
 
-    private async Task<ServeOutcome> ConnectAndServeAsync(CancellationToken ct, bool reuseCapabilities = false)
+    private async Task<ServeOutcome> ConnectAndServeAsync(CancellationToken ct, bool reuseCapabilities = false, bool backgroundRead = false)
     {
         ChannelOpenResult open;
         try
@@ -541,6 +561,7 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
             controller = profile.CreateController(open.Channel, new ControllerContext(_identity, _store, _allowExperimental, _loggers, _time, _trace)
             {
                 ReuseDiscoveredCapabilities = reuseCapabilities,
+                BackgroundRead = backgroundRead,
             });
             var closed = controller.Closed;
             controller.CaseLidOpened += (_, _) => CaseLidOpened?.Invoke(this, EventArgs.Empty);
@@ -555,6 +576,14 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
                 return ServeOutcome.Failed;
             }
 
+            if (backgroundRead && PhonePriority)
+            {
+                // The automatic probe stopped after reading multipoint. Never hand a half-discovered controller
+                // to a command arriving during the probe: the next loop will open a full session for it.
+                _logger.LogInformation("Xiaomi multipoint detected: deferring settings discovery to a manual request");
+                if (_link.IsConnected) SetConnection(DeviceConnectionState.ControlStandby);
+                return ServeOutcome.Released;
+            }
             if (!_link.IsConnected || ct.IsCancellationRequested || TransportChangeEndsSession(keepOnTransportChange)) return ServeOutcome.EndedByLinkOrUser;
             if (closed.IsCompleted)
             {
@@ -627,7 +656,7 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (_leases > 0 || _time.GetUtcNow() - _lastActivity < _idleRelease) return false;
+            if (_leases > 0 || _time.GetUtcNow() - _lastActivity < IdleTimeout) return false;
             _controller = null;
         }
         _logger.LogInformation("Releasing the idle control channel so other devices (the phone's app) can use it; audio stays connected");

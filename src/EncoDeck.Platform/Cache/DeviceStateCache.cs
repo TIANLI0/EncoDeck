@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using EncoDeck.Core.State;
+using EncoDeck.Protocol.Brands.Xiaomi;
 using Microsoft.Extensions.Logging;
 
 namespace EncoDeck.Platform.Cache;
@@ -29,6 +30,9 @@ internal sealed record CachedDevice(CachedReading? Left, CachedReading? Right, C
 
     /// <summary>Last user EQ curve EncoDeck sent to earbuds that never report it (<see cref="StateSource.Sent"/>).</summary>
     public CachedCurve? SentCurve { get; init; }
+
+    /// <summary>Last confirmed multipoint setting. Avoid opening control just to learn it again.</summary>
+    public DateTimeOffset? XiaomiDualEnabledAt { get; init; }
 }
 
 /// <summary>A user EQ curve as sent: its id, gain limits and bands.</summary>
@@ -111,6 +115,9 @@ public sealed class DeviceStateCache : IDisposable
                 Firmware = current.BudFirmware ?? existing?.Firmware,
                 Sources = PickSources(current.SourceDevices, existing?.Sources),
                 SentCurve = PickCurve(current.CustomEqualizers, existing?.SentCurve),
+                XiaomiDualEnabledAt = current.Profile is XiaomiDeviceProfile
+                    && current.Toggles.GetValueOrDefault(DeviceToggle.DualDeviceConnection) is { IsConfirmed: true } dual
+                    ? (dual.Value ? dual.Timestamp : null) : existing?.XiaomiDualEnabledAt,
             };
             if (next != existing)
             {
@@ -136,6 +143,10 @@ public sealed class DeviceStateCache : IDisposable
             return state with
             {
                 Battery = battery,
+                Toggles = state.Profile is XiaomiDeviceProfile && cached.XiaomiDualEnabledAt is { } at
+                    && !state.Toggles.ContainsKey(DeviceToggle.DualDeviceConnection)
+                    ? state.Toggles.Add(DeviceToggle.DualDeviceConnection, Observed.From(true, at, StateSource.Cache))
+                    : state.Toggles,
                 ProductId = state.ProductId ?? cached.ProductId,
                 ColorId = state.ColorId ?? cached.ColorId,
                 ControlCapabilities = state.ControlCapabilities ?? Capabilities(cached.Capabilities),
@@ -149,7 +160,8 @@ public sealed class DeviceStateCache : IDisposable
     /// <summary>A freshly reset state: nothing read from the earbuds yet.</summary>
     private static bool IsBlank(DeviceState state) =>
         state.Battery.Left is null && state.Battery.Right is null && state.Battery.Case is null && state.ProductId is null
-        && state.SourceDevices is null;
+        && state.SourceDevices is null
+        && !(state.Profile is XiaomiDeviceProfile && state.Toggles.ContainsKey(DeviceToggle.DualDeviceConnection));
 
     private static byte[]? Capabilities(string? hex)
     {

@@ -20,6 +20,9 @@ public sealed record ControllerContext(
 {
     /// <summary>The current Bluetooth link already completed capability discovery.</summary>
     public bool ReuseDiscoveredCapabilities { get; init; }
+
+    /// <summary>Unattended initial read. A shared device may defer discovery when it reports multipoint.</summary>
+    public bool BackgroundRead { get; init; }
 }
 
 /// <summary>

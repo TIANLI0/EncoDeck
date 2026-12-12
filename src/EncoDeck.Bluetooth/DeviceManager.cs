@@ -60,11 +60,6 @@ public interface IDeviceManager : IDeviceCommandService, IAdvancedDeviceCommands
     void NotifySystemResumed();
 
     /// <summary>
-    /// Whether an EncoDeck window or panel is on screen. Earbuds that take one control connection at a time (Xiaomi)
-    /// have it released a few seconds after nothing is shown, so the phone's app can connect, and reopened on demand.
-    /// </summary>
-
-    /// <summary>
     /// Closes the active earbuds' control channel and link watch, waits until their Classic link is down, then opens
     /// them again (control reconnects Classic). Earbuds EncoDeck switches to LE Audio bring their LE links back when
     /// this PC reconnects Classic (Enco X4); a quick reopen while Classic is still up does not. No-op for other devices.
@@ -126,7 +121,6 @@ public sealed class DeviceManager : IDeviceManager
     private bool _startupTracked;
     private long _startedAt;
     private IReadOnlyList<PairedDevice> _bridgeDevices = [];
-    /// <summary>Whether EncoDeck shows the device; true until the app reports otherwise (tools without windows keep control).</summary>
 
     /// <summary>How long a command waits for a released control channel to open again.</summary>
     private static readonly TimeSpan ControlReopenTimeout = TimeSpan.FromSeconds(12);
