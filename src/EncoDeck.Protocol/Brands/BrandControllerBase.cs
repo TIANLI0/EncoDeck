@@ -39,6 +39,9 @@ public abstract class BrandControllerBase : IDeviceController
 
     public Task Closed => _closed.Task;
 
+    /// <summary>A shared channel stopped its background probe early. It cannot serve commands yet.</summary>
+    public bool DiscoveryDeferred { get; protected set; }
+
     /// <summary>Ends a session whose protocol sequence can no longer be safely reused.</summary>
     protected void EndSession() => _closed.TrySetResult();
 

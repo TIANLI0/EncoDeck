@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
+using EncoDeck.Core.Configuration;
 using EncoDeck.Platform.Media;
 using EncoDeck.Platform.Shell;
 using Microsoft.UI.Dispatching;
@@ -7,6 +9,7 @@ using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -48,11 +51,15 @@ public sealed partial class DeviceModelView : UserControl
 
     /// <summary>Decoded BGRA pixels per angle (shared with the background decoder; lock on it).</summary>
     private readonly Dictionary<int, byte[]> _cache = [];
+    private readonly HashSet<int> _failed = [];
     private readonly LinkedList<int> _recent = new();
     private readonly SemaphoreSlim _decoderWake = new(0);
+    private readonly DispatcherQueue _ui;
     private CancellationTokenSource? _decoderCancel;
     private WriteableBitmap? _surface;
+    private TurntableSurface? _canvas;
     private bool _keepAll;
+    private int _windowCapacity = CacheCapacity;
     /// <summary>Direction of travel (+1 / -1), so prefetching follows a drag backwards too.</summary>
     private int _direction = 1;
     private AnimatedWebp? _model;
@@ -68,11 +75,11 @@ public sealed partial class DeviceModelView : UserControl
     private uint _pointerId;
     private bool _dragging;
     private double _dragStartX;
-    private DispatcherQueueTimer? _animation;
+    private bool _rendering;
     private long _lastTick;
     /// <summary>
     /// Playback is wanted (a model is shown and, without <see cref="Loop"/>, not finished) and not paused by the host.
-    /// The timer itself also stops while there is nothing to draw (window hidden, control collapsed) or nothing moves
+    /// Rendering also stops while there is nothing to draw (window hidden, control collapsed) or nothing moves
     /// (Windows animations off and no drag easing out); <see cref="Wake"/> restarts it.
     /// </summary>
     private bool _playing;
@@ -80,16 +87,32 @@ public sealed partial class DeviceModelView : UserControl
     private long _lastMotion;
     private XamlRoot? _root;
     public bool Loop { get; set; } = true;
+    private ModelRotation _rotation;
+    public ModelRotation RotationMode
+    {
+        get => _rotation;
+        set
+        {
+            if (_rotation == value) return;
+            _rotation = value;
+            Scene.AutoRotateOverride = value switch { ModelRotation.On => true, ModelRotation.Off => false, _ => null };
+            Scene.RefreshMotion();
+            Wake();
+        }
+    }
+
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private double _playbackElapsed;
     internal event EventHandler<bool>? ModelAvailabilityChanged;
 
     /// <summary>With animations off, the turntable only moves while a drag eases out (about three seconds); it rests after this.</summary>
     private const long RestAfterMs = 4000;
+    private int _presented;
 
     public void PauseAnimation()
     {
         _playing = false;
-        _animation?.Stop();
+        StopRendering();
     }
 
     public void ResumeAnimation()
@@ -100,9 +123,11 @@ public sealed partial class DeviceModelView : UserControl
     public DeviceModelView()
     {
         InitializeComponent();
+        _ui = DispatcherQueue;
         // Reloaded (e.g. navigating back to the page): load the model and resume playback.
         Loaded += (_, _) =>
         {
+            _uiSettings.AnimationsEnabledChanged += OnAnimationsEnabledChanged;
             WatchRoot(XamlRoot);
             if (_model is null && ModelPath is { Length: > 0 })
             {
@@ -112,6 +137,7 @@ public sealed partial class DeviceModelView : UserControl
         };
         Unloaded += (_, _) =>
         {
+            _uiSettings.AnimationsEnabledChanged -= OnAnimationsEnabledChanged;
             WatchRoot(null);
             Release();
         };
@@ -126,6 +152,9 @@ public sealed partial class DeviceModelView : UserControl
             Still.Visibility = Visibility.Visible;
         };
     }
+
+    private void OnAnimationsEnabledChanged(Windows.UI.ViewManagement.UISettings sender, object args) =>
+        _ui.TryEnqueue(() => { if (IsLoaded) { Wake(); Scene.RefreshMotion(); } });
 
     /// <summary>The first 3D frame is up: cross-fade from the still image, as HeyMelody does (600 ms).</summary>
     private void RevealScene()
@@ -247,27 +276,29 @@ public sealed partial class DeviceModelView : UserControl
 
     private void StartPlayback()
     {
-        _animation ??= DispatcherQueue.CreateTimer();
-        _animation.Stop();
-        _animation.Interval = TimeSpan.FromMilliseconds(16);
-        _animation.Tick -= OnAnimationTick;
-        _animation.Tick += OnAnimationTick;
         _playing = true;
-        _lastTick = _lastMotion = Environment.TickCount64;
-        _animation.Start();
+        Wake();
+    }
+
+    private void StopRendering()
+    {
+        if (!_rendering) return;
+        CompositionTarget.Rendering -= OnAnimationTick;
+        _rendering = false;
     }
 
     /// <summary>
-    /// Input, or the window or control shown again: restart the timer if playback is wanted. Time spent stopped is not
+    /// Input, or the window or control shown again: resume at the next display refresh. Time spent stopped is not
     /// played back (the motion caps each step anyway), as it was not while ticks were skipped before.
     /// </summary>
     private void Wake()
     {
-        if (!_playing || _animation is null || _model is null) return;
+        if (!_playing || _model is null) return;
         _lastMotion = Environment.TickCount64;
-        if (_animation.IsRunning) return;
-        _lastTick = _lastMotion;
-        _animation.Start();
+        if (_rendering) return;
+        _rendering = true;
+        _lastTick = Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += OnAnimationTick;
     }
 
     private void WatchRoot(XamlRoot? root)
@@ -281,23 +312,25 @@ public sealed partial class DeviceModelView : UserControl
     /// <summary>The window was shown (restored, or opened from the tray), resized or moved to another display scale.</summary>
     private void OnRootChanged(XamlRoot sender, XamlRootChangedEventArgs args)
     {
-        if (sender.IsHostVisible) Wake();
+        if (sender.IsHostVisible) { OnSizeChanged(); Wake(); }
+        else StopRendering();
     }
 
-    private void OnAnimationTick(DispatcherQueueTimer timer, object args)
+    private void OnAnimationTick(object? sender, object args)
     {
-        if (_model is null || _motion is null || !IsLoaded) { _playing = false; timer.Stop(); return; }
+        if (_model is null || _motion is null || !IsLoaded || !_playing) { StopRendering(); return; }
         long now = Environment.TickCount64;
-        double elapsed = (now - _lastTick) / 1000.0;
-        _lastTick = now;
+        long tick = Stopwatch.GetTimestamp();
+        double elapsed = Stopwatch.GetElapsedTime(_lastTick, tick).TotalSeconds;
+        _lastTick = tick;
         // Nothing to draw while the window is minimised or hidden in the tray: stop until it shows (OnRootChanged) or
         // the control becomes visible again.
         if (Visibility != Visibility.Visible || XamlRoot?.IsHostVisible == false)
         {
-            timer.Stop();
+            StopRendering();
             return;
         }
-        bool animate = ShellEnvironment.AnimationsEnabled();
+        bool animate = Scene.AutoRotateOverride ?? ShellEnvironment.AnimationsEnabled();
         if (!Loop)
         {
             _playbackElapsed += elapsed;
@@ -305,7 +338,7 @@ public sealed partial class DeviceModelView : UserControl
             {
                 ShowFrame(_model.Frames.Count - 1);
                 _playing = false;
-                timer.Stop();
+                StopRendering();
                 return;
             }
         }
@@ -317,7 +350,7 @@ public sealed partial class DeviceModelView : UserControl
         if (after != before || _dragging) _lastMotion = now;
         // Windows animations off: only a drag moves it (and eases out for about three seconds). At rest, stop ticking
         // until the next input (Wake).
-        else if (!animate && now - _lastMotion > RestAfterMs) timer.Stop();
+        else if (!animate && now - _lastMotion > RestAfterMs) StopRendering();
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -346,7 +379,7 @@ public sealed partial class DeviceModelView : UserControl
         int before = _motion.Frame;
         _motion.DragTo(dx, ActualWidth, ShellEnvironment.AnimationsEnabled());
         if (_motion.Frame != before) _direction = Step(before, _motion.Frame, _model.Frames.Count);
-        ShowFrame(_motion.Frame);
+        // Pointer events can outnumber display frames. Only present the latest angle at render time.
     }
 
     /// <summary>+1 or -1: the shorter way round from <paramref name="from"/> to <paramref name="to"/>.</summary>
@@ -361,7 +394,7 @@ public sealed partial class DeviceModelView : UserControl
         Scene.ExerciseForDiagnosticsAsync(output, progress);
 
     /// <summary>Exercises the same drag/decoding/cache path in an off-screen diagnostic window.</summary>
-    internal async Task ExerciseRotationForDiagnosticsAsync(Action<string> progress)
+    internal async Task<int> ExerciseRotationForDiagnosticsAsync(Action<string> progress)
     {
         async Task WaitForFrame()
         {
@@ -374,8 +407,17 @@ public sealed partial class DeviceModelView : UserControl
         }
         long loadDeadline = Environment.TickCount64 + 10_000;
         while (_model is null) { if (Environment.TickCount64 > loadDeadline) throw new TimeoutException(DiagnosticState); await Task.Delay(10); }
-        _animation?.Stop();
+        RotationMode = ModelRotation.On;
+        progress("automatic rotation");
+        await Task.Delay(350);
+        int presented = _presented;
+        await Task.Delay(1000);
+        int autoFrames = _presented - presented;
+        if (autoFrames == 0 && _model.Frames.Count > 1 && _model.Frames.All(f => f.DurationMs < 500))
+            throw new InvalidOperationException("No frames presented during automatic rotation: " + DiagnosticState);
+        PauseAnimation();
         await WaitForFrame();
+        var bitmap = _surface;
         _dragging = true;
         _motion!.BeginDrag();
         progress("rotating through cache eviction");
@@ -388,7 +430,8 @@ public sealed partial class DeviceModelView : UserControl
         }
         int cached;
         lock (_cache) cached = _cache.Count;
-        if (!_keepAll && cached > CacheCapacity) throw new InvalidOperationException("Frame cache exceeded its bound.");
+        if (bitmap is null || !ReferenceEquals(bitmap, _surface)) throw new InvalidOperationException("The surface changed while rotating.");
+        if (!_keepAll && cached > _windowCapacity) throw new InvalidOperationException("Frame cache exceeded its bound.");
         progress("clearing displayed frame and resizing");
         ClearCache();
         ShowFrame(30 % _model!.Frames.Count);
@@ -407,6 +450,7 @@ public sealed partial class DeviceModelView : UserControl
         ShowFrame(_motion.Frame);
         await WaitForFrame();
         progress("rotation completed");
+        return autoFrames;
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
@@ -435,15 +479,17 @@ public sealed partial class DeviceModelView : UserControl
     private void ShowFrame(int index)
     {
         if (_model is not { } model || index < 0 || index >= model.Frames.Count) return;
-        _wanted = index;
+        Volatile.Write(ref _wanted, index);
         byte[]? pixels;
-        lock (_cache) pixels = _cache.TryGetValue(index, out var cached) ? cached : null;
-        if (pixels is not null)
+        bool complete;
+        lock (_cache)
         {
-            Apply(index, pixels);
-            Touch(index);
+            _cache.TryGetValue(index, out pixels);
+            complete = _cache.Count + _failed.Count == model.Frames.Count;
+            if (pixels is not null && !_keepAll) Touch(index);
         }
-        _decoderWake.Release();
+        if (pixels is not null && _shown != index) Apply(index, pixels);
+        if (!complete && _decoderWake.CurrentCount == 0) _decoderWake.Release();
     }
 
     /// <summary>Background decoder: the wanted angle first, then the next ones in the direction of travel.</summary>
@@ -455,15 +501,20 @@ public sealed partial class DeviceModelView : UserControl
             {
                 await _decoderWake.WaitAsync(cancellationToken).ConfigureAwait(false);
                 while (_decoderWake.CurrentCount > 0) _decoderWake.Wait(0, CancellationToken.None);
-                while (!cancellationToken.IsCancellationRequested && NextToDecode(model) is { } next)
+                while (!cancellationToken.IsCancellationRequested && NextToDecode(model, cancellationToken) is { } next)
                 {
                     var (index, scale, version) = next;
                     _decoding = true;
                     var pixels = await DecodeFrameAsync(model, index, scale).ConfigureAwait(false);
                     _decoding = false;
-                    if (pixels is null || version != Volatile.Read(ref _cacheVersion)) continue;
-                    Remember(index, pixels);
-                    if (Volatile.Read(ref _wanted) == index) DispatcherQueue.TryEnqueue(DispatcherQueuePriority.High, () => ShowReady(model, index));
+                    lock (_cache)
+                    {
+                        if (cancellationToken.IsCancellationRequested || version != _cacheVersion) continue;
+                        // Never spin on an undecodable frame. A reload or scale change resets failures.
+                        if (pixels is null) { _failed.Add(index); continue; }
+                        Remember(index, pixels);
+                    }
+                    if (Volatile.Read(ref _wanted) == index) _ui.TryEnqueue(DispatcherQueuePriority.High, () => ShowReady(model, index));
                 }
             }
         }
@@ -483,7 +534,7 @@ public sealed partial class DeviceModelView : UserControl
     }
 
     /// <summary>The wanted frame if missing, else the first missing frame of the prefetch window.</summary>
-    private (int Index, double Scale, int Version)? NextToDecode(AnimatedWebp model)
+    private (int Index, double Scale, int Version)? NextToDecode(AnimatedWebp model, CancellationToken ct)
     {
         int wanted = Volatile.Read(ref _wanted);
         if (wanted < 0) return null;
@@ -492,10 +543,11 @@ public sealed partial class DeviceModelView : UserControl
         int window = _keepAll ? count : PrefetchFrames;
         lock (_cache)
         {
+            if (ct.IsCancellationRequested) return null;
             for (int i = 0; i < window; i++)
             {
                 int index = ((wanted + direction * i) % count + count) % count;
-                if (!_cache.ContainsKey(index)) return (index, _decodeScale, _cacheVersion);
+                if (!_cache.ContainsKey(index) && !_failed.Contains(index)) return (index, _decodeScale, _cacheVersion);
             }
         }
         return null;
@@ -512,8 +564,8 @@ public sealed partial class DeviceModelView : UserControl
             var decoder = await BitmapDecoder.CreateAsync(stream).AsTask().ConfigureAwait(false);
             var transform = new BitmapTransform
             {
-                ScaledWidth = ScaledSize(frame.Width, scale),
-                ScaledHeight = ScaledSize(frame.Height, scale),
+                ScaledWidth = (uint)TurntableSurface.ScaledSize(frame.Width, scale),
+                ScaledHeight = (uint)TurntableSurface.ScaledSize(frame.Height, scale),
                 InterpolationMode = BitmapInterpolationMode.Fant,
             };
             var data = await decoder.GetPixelDataAsync(
@@ -527,91 +579,87 @@ public sealed partial class DeviceModelView : UserControl
         }
     }
 
-    private static uint ScaledSize(int size, double scale) => (uint)Math.Max(1, Math.Round(size * scale));
-
-    /// <summary>Pixels per model unit, so frames are decoded at exactly the size they are drawn.</summary>
-    private double DecodeScale(AnimatedWebp model)
-    {
-        double fit = Math.Min(ActualWidth / model.CanvasWidth, ActualHeight / model.CanvasHeight);
-        double raster = XamlRoot?.RasterizationScale ?? 1;
-        return Math.Clamp(fit * raster, 0.1, 1);
-    }
+    private double DecodeScale(AnimatedWebp model) =>
+        TurntableSurface.DecodeScale(model, ActualWidth, ActualHeight, XamlRoot?.RasterizationScale ?? 1);
 
     /// <summary>Keeps every angle when they fit the budget; otherwise a window ahead of playback.</summary>
     private void PlanCache(AnimatedWebp model)
     {
-        _decodeScale = DecodeScale(model);
-        long bytes = model.Frames.Sum(f => (long)ScaledSize(f.Width, _decodeScale) * ScaledSize(f.Height, _decodeScale) * 4);
-        _keepAll = bytes <= KeepAllBudgetBytes;
+        double scale = DecodeScale(model);
+        long bytes = model.Frames.Sum(f => (long)TurntableSurface.ScaledSize(f.Width, scale) * TurntableSurface.ScaledSize(f.Height, scale) * 4);
+        var canvas = new TurntableSurface(model, scale);
+        lock (_cache)
+        {
+            ClearCache();
+            _decodeScale = scale;
+            _keepAll = bytes <= KeepAllBudgetBytes;
+            // Fit the sliding window into the same budget even for oversized custom resources.
+            // At the 1536 px cap there is still room for prefetch plus the current angle.
+            _windowCapacity = (int)Math.Clamp(KeepAllBudgetBytes / canvas.Pixels.Length, PrefetchFrames + 1, CacheCapacity);
+        }
+        _canvas = canvas;
+        _surface = null;
+        _shown = -1;
+        FrameImage.Width = model.CanvasWidth;
+        FrameImage.Height = model.CanvasHeight;
     }
 
     private void OnSizeChanged()
     {
-        if (_model is null) return;
+        if (_model is null || ActualWidth <= 0 || ActualHeight <= 0) return;
         double fit = DecodeScale(_model);
         // Re-decode at the new size when it changed noticeably.
         if (Math.Abs(fit - _decodeScale) / Math.Max(_decodeScale, 0.01) > 0.15)
         {
-            ClearCache();
             PlanCache(_model);
-            if (_shown >= 0) ShowFrame(_shown);
+            ShowFrame(Math.Max(_wanted, 0));
         }
     }
 
-    /// <summary>Copies the pixels into the reused surface (a new one only when the frame size changes).</summary>
+    /// <summary>Air5 Pro has hundreds of changing crop rectangles. Keep the XAML image and its bitmap fixed.</summary>
     private void Apply(int index, byte[] pixels)
     {
         var frame = _model!.Frames[index];
-        int width = (int)ScaledSize(frame.Width, _decodeScale), height = (int)ScaledSize(frame.Height, _decodeScale);
-        if (pixels.Length != width * height * 4) return; // decoded for an earlier size
-        if (_surface is null || _surface.PixelWidth != width || _surface.PixelHeight != height)
+        if (_canvas is null || !_canvas.Draw(frame, pixels)) return;
+        if (_surface is null)
         {
-            _surface = new WriteableBitmap(width, height);
+            _surface = new WriteableBitmap(_canvas.Width, _canvas.Height);
             FrameImage.Source = _surface;
         }
-        pixels.CopyTo(0, _surface.PixelBuffer, 0, pixels.Length);
+        _canvas.Pixels.CopyTo(0, _surface.PixelBuffer, 0, _canvas.Pixels.Length);
         _surface.Invalidate();
-        Canvas.SetLeft(FrameImage, frame.X);
-        Canvas.SetTop(FrameImage, frame.Y);
-        FrameImage.Width = frame.Width;
-        FrameImage.Height = frame.Height;
         _shown = index;
+        _presented++;
     }
 
     private void Remember(int index, byte[] pixels)
     {
-        lock (_cache)
+        _cache[index] = pixels;
+        if (_keepAll) return;
+        Touch(index);
+        int shown = Volatile.Read(ref _shown);
+        while (_cache.Count > _windowCapacity && _recent.Last is { } oldest)
         {
-            _cache[index] = pixels;
-            _recent.Remove(index);
-            _recent.AddFirst(index);
-            int capacity = _keepAll ? int.MaxValue : CacheCapacity;
-            int shown = Volatile.Read(ref _shown);
-            while (_cache.Count > capacity && _recent.Last is { } oldest)
-            {
-                var victim = oldest.Value == shown ? oldest.Previous : oldest;
-                if (victim is null) break;
-                _recent.Remove(victim);
-                _cache.Remove(victim.Value);
-            }
+            var victim = oldest.Value == shown ? oldest.Previous : oldest;
+            if (victim is null) break;
+            _recent.Remove(victim);
+            _cache.Remove(victim.Value);
         }
     }
 
     private void Touch(int index)
     {
-        lock (_cache)
-        {
-            _recent.Remove(index);
-            _recent.AddFirst(index);
-        }
+        _recent.Remove(index);
+        _recent.AddFirst(index);
     }
 
     private void ClearCache()
     {
-        Interlocked.Increment(ref _cacheVersion);
         lock (_cache)
         {
+            _cacheVersion++;
             _cache.Clear();
+            _failed.Clear();
             _recent.Clear();
         }
     }
@@ -620,7 +668,7 @@ public sealed partial class DeviceModelView : UserControl
     {
         _loadVersion++;
         _playing = false;
-        _animation?.Stop();
+        StopRendering();
         _decoderCancel?.Cancel();
         _decoderCancel = null;
         _dragging = false;
@@ -629,6 +677,7 @@ public sealed partial class DeviceModelView : UserControl
         ClearCache();
         FrameImage.Source = null;
         _surface = null;
+        _canvas = null;
         _model = null;
         _shown = -1;
         _wanted = -1;

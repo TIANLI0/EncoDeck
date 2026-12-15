@@ -57,6 +57,24 @@ public class RealmeTests
     }
 
     [Theory]
+    [InlineData("realme Buds Air 5", false, 1)]
+    [InlineData("realme Buds Air 5", true, 3)]
+    [InlineData("realme Buds Air 5 Pro", false, 3)]
+    public async Task SilentAir5ClassicConnection_ReturnsToSupervisorForFreshSocket(string name, bool le, int requests)
+    {
+        var device = new FakeOppoDevice { AnswerHandshake = false };
+        var identity = new DeviceIdentity("air5", name, new BluetoothAddress(0x112233445566));
+        var store = new DeviceStateStore();
+        store.Reset(DeviceState.Empty with { Device = identity });
+        var time = new FastTimeProvider(50);
+        await using var session = new OppoSession(device.Channel, time: time);
+        session.Start();
+        await using var controller = new OppoDeviceController(session, Match(name), identity, store, time: time) { IsLeAudioTransport = le };
+        Assert.False(await controller.InitializeAsync(Ct));
+        Assert.Equal(requests, device.Channel.Written.Count());
+    }
+
+    [Theory]
     [InlineData("realme Buds T500 Pro", 0x066452u)]
     [InlineData("REALME BUDS T500 PRO", 0x066452u)]
     [InlineData("realme Buds T500 Pro Harry Potter Edition", 0x067452u)]

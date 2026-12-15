@@ -45,7 +45,8 @@ public sealed class TurntableMotion(IReadOnlyList<int> durations)
         double dt = Math.Min(elapsedSeconds, 0.1); // Do not catch up after suspension or a blocked UI thread.
         if (_controlled)
         {
-            _position += (_target - _position) * (1 - Math.Exp(-7.2 * dt));
+            // Keep the model close to the pointer even when a drag spans hundreds of frames.
+            _position += (_target - _position) * (1 - Math.Exp(-(IsDragging ? 22 : 12) * dt));
             if (IsDragging) return;
             _idle += dt;
             if (_idle < 3 || Math.Abs(_target - _position) > 0.01) return;

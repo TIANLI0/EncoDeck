@@ -209,6 +209,12 @@
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>ホットキーを削除</value></data>
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>ホットキーを削除</value></data>
   <data name="Settings_Theme.Header" xml:space="preserve"><value>テーマ</value></data>
+  <data name="Settings_ModelRotation.Header" xml:space="preserve"><value>ホームでイヤホンを自動回転</value></data>
+  <data name="Settings_ModelRotationOn.Content" xml:space="preserve"><value>オン</value></data>
+  <data name="Settings_ModelRotationOff.Content" xml:space="preserve"><value>オフ</value></data>
+  <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>イヤホン側の空間オーディオ機能を確認できませんでした。Windows のサウンド設定でこのイヤホンを選び、空間オーディオを「Windows Sonic for Headphones」に設定できます。</value></data>
+  <data name="Sound_OpenWindowsSpatial.Content" xml:space="preserve"><value>Windows のサウンド設定を開く</value></data>
+  <data name="Sound_RetrySpatial.Content" xml:space="preserve"><value>イヤホンの機能を再確認</value></data>
   <data name="Settings_Theme_System.Content" xml:space="preserve"><value>システム設定を使用</value></data>
   <data name="Settings_Theme_Light.Content" xml:space="preserve"><value>ライト</value></data>
   <data name="Settings_Theme_Dark.Content" xml:space="preserve"><value>ダーク</value></data>

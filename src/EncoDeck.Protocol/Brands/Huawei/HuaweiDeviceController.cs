@@ -36,7 +36,7 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
     private readonly Dictionary<ushort, List<Waiter>> _waiters = [];
     private volatile bool _responded;
 
-    private sealed record Waiter(TaskCompletionSource<HuaweiFrame> Source, bool AcceptsAck);
+    private sealed record Waiter(TaskCompletionSource<HuaweiFrame> Source, bool AcceptsAck, byte? Feature);
 
     public HuaweiDeviceController(IDuplexByteChannel channel, ControllerContext context, HuaweiDeviceProfile profile, IHuaweiFrameCodec codec)
         : base(channel, context)
@@ -70,7 +70,7 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
         }
         await RefreshAllAsync(skipBattery: true, cancellationToken).ConfigureAwait(false);
         // Read-only feature probes; unsupported firmware simply leaves the control unavailable.
-        await QueryAsync(HuaweiCommands.FeatureState, SpatialQuery, cancellationToken).ConfigureAwait(false);
+        await ProbeSpatialAsync(cancellationToken).ConfigureAwait(false);
         await ProbeFeaturesAsync(confirmedOnly: false, cancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -81,7 +81,7 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
     {
         if (Closed.IsCompleted) return CommandResult.NotConnected;
         var status = await RefreshAllAsync(skipBattery: false, cancellationToken).ConfigureAwait(false);
-        if (Profile.SpatialConfirmed) await QueryAsync(HuaweiCommands.FeatureState, SpatialQuery, cancellationToken).ConfigureAwait(false);
+        if (Profile.SpatialConfirmed || Profile.IsFreeBudsPro3) await ProbeSpatialAsync(cancellationToken).ConfigureAwait(false);
         await ProbeFeaturesAsync(confirmedOnly: true, cancellationToken).ConfigureAwait(false);
         return status == CommandStatus.Success ? CommandResult.Ok : new CommandResult(status, "Refresh: no response from the device.");
     }
@@ -128,8 +128,13 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
                 // (low latency, feature switches) keeps waiting for the state report.
                 if (_waiters.TryGetValue(frame.Command, out var list))
                 {
-                    waiters = list.FindAll(w => !ack || w.AcceptsAck);
-                    list.RemoveAll(w => !ack || w.AcceptsAck);
+                    // Several switches share 0x2BB4. A volume or gesture notification is not a
+                    // spatial readback. Bare device errors do not carry a feature id.
+                    bool Matches(Waiter w) => ack ? w.AcceptsAck : w.Feature is null
+                        || fields.ContainsKey(HuaweiCommands.ErrorTlv)
+                        || (fields.TryGetValue(1, out var id) && id is [var feature] && feature == w.Feature);
+                    waiters = list.FindAll(Matches);
+                    list.RemoveAll(Matches);
                     if (list.Count == 0) _waiters.Remove(frame.Command);
                 }
             }
@@ -270,7 +275,8 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
 
     private async Task<(HuaweiFrame? Frame, CommandStatus Status)> QueryAsync(ushort command, byte[] payload, CancellationToken ct, TimeSpan? timeout = null)
     {
-        var waiter = Register(command, acceptsAck: false);
+        byte? feature = command == HuaweiCommands.FeatureState && payload is [1, 1, var id, ..] ? id : null;
+        var waiter = Register(command, acceptsAck: false, feature);
         try
         {
             if (!await WriteAsync(_codec.Encode(command, payload), ct).ConfigureAwait(false)) return (null, CommandStatus.TransportError);
@@ -289,13 +295,13 @@ internal sealed partial class HuaweiDeviceController : BrandControllerBase
         }
     }
 
-    private TaskCompletionSource<HuaweiFrame> Register(ushort command, bool acceptsAck)
+    private TaskCompletionSource<HuaweiFrame> Register(ushort command, bool acceptsAck, byte? feature = null)
     {
         var tcs = new TaskCompletionSource<HuaweiFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
             if (!_waiters.TryGetValue(command, out var list)) _waiters[command] = list = [];
-            list.Add(new Waiter(tcs, acceptsAck));
+            list.Add(new Waiter(tcs, acceptsAck, feature));
         }
         return tcs;
     }

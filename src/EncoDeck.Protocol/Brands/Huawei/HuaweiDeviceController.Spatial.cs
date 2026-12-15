@@ -9,7 +9,23 @@ internal sealed partial class HuaweiDeviceController
 {
     // Feature 24 (independent spatial audio): TLV 2 = mode, 3 = scene.
     private static readonly byte[] SpatialQuery = [1, 1, HuaweiCommands.FeatureSpatialAudio, 2, 0, 3, 0];
+    private static readonly byte[] SpatialModeQuery = [1, 1, HuaweiCommands.FeatureSpatialAudio, 2, 0];
+    private byte[] _spatialReadback = SpatialQuery;
     private readonly SemaphoreSlim _operations = new(1, 1);
+
+    private async Task ProbeSpatialAsync(CancellationToken ct)
+    {
+        bool probe = Profile.IsFreeBudsPro3 && !Profile.SpatialConfirmed;
+        var (_, status) = await QueryAsync(HuaweiCommands.FeatureState, _spatialReadback, ct, probe ? ProbeTimeout : null).ConfigureAwait(false);
+        if (!probe || Profile.SpatialConfirmed || status == CommandStatus.TransportError || Closed.IsCompleted) return;
+
+        // #25: try the mode TLV alone when a Pro 3 doesn't answer the combined mode/scene
+        // request. Both requests are reads. Only a well-formed device report enables writes.
+        var (frame, retry) = await QueryAsync(HuaweiCommands.FeatureState, SpatialModeQuery, ct, ProbeTimeout).ConfigureAwait(false);
+        if (frame is { } response && ParseSpatial(response.Payload) is not null) _spatialReadback = SpatialModeQuery;
+        Logger.LogInformation("FreeBuds Pro 3 spatial audio: combined read {Status}, mode read {Retry}, confirmed {Confirmed}",
+            status, retry, Profile.SpatialConfirmed);
+    }
 
     /// <summary>Strict TLV parse of a feature report for <paramref name="feature"/>; result codes and other features yield null.</summary>
     internal static Dictionary<byte, byte[]>? ParseFeature(ReadOnlySpan<byte> payload, byte feature)
@@ -57,7 +73,7 @@ internal sealed partial class HuaweiDeviceController
         if (!await WriteAsync(_codec.Encode(HuaweiCommands.FeatureState, FeatureWrite(HuaweiCommands.FeatureSpatialAudio, 2, value)), ct).ConfigureAwait(false))
             return new CommandResult(CommandStatus.TransportError);
         await Task.Delay(ReadBackDelay, Context.Time, ct).ConfigureAwait(false);
-        var (frame, status) = await QueryAsync(HuaweiCommands.FeatureState, SpatialQuery, ct).ConfigureAwait(false);
+        var (frame, status) = await QueryAsync(HuaweiCommands.FeatureState, _spatialReadback, ct).ConfigureAwait(false);
         if (Store.Current.Device?.DeviceId != DeviceId) return CommandResult.NotConnected;
         var actual = frame is { } response ? ParseSpatial(response.Payload) : null;
         var result = status != CommandStatus.Success ? new CommandResult(status)

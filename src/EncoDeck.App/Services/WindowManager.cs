@@ -21,6 +21,7 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     private MainWindow? _main;
     private TrayPanelWindow? _panel;
     private ConnectionPopupWindow? _popup;
+    private string? _popupDeviceId;
     private QuickSettingsPanelWindow? _quickSettings;
     private DispatcherQueueTimer? _trimTimer;
 
@@ -86,10 +87,12 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     /// <param name="duration">Display time when the media has no official HeyMelody timeline.</param>
     /// <param name="clickThrough">A fullscreen app or game is in front: never take mouse input.</param>
     /// <param name="placement">Explicit bounds in physical pixels (diagnostics).</param>
-    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null)
+    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null, string? deviceId = null)
     {
+        if (deviceId is not null && _popupDeviceId != deviceId) _popup?.DismissNow();
         if (_popup is not null) return null; // one popup at a time
         var popup = new ConnectionPopupWindow(duration, clickThrough);
+        _popupDeviceId = deviceId;
         _popup = popup;
         theme.Register(popup);
         popup.Dismissed += (_, _) => { if (_popup == popup) _popup = null; TrimWhenIdle(); };

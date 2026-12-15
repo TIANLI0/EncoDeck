@@ -56,6 +56,7 @@ public sealed partial class HomePage : Page
         try
         {
             SyncDevices(f, ready);
+            Model.RotationMode = App.Instance.Host.Settings.Current.HomeModelRotation;
             bool noise = f.Has(DeviceCapability.NoiseCancellation) &&
                 (ViewModel.HasAncMode || ViewModel.HasTransparencyMode || ViewModel.HasAdaptiveMode);
             NoiseCard.Visibility = noise ? Visibility.Visible : Visibility.Collapsed;
@@ -64,9 +65,9 @@ public sealed partial class HomePage : Page
 
             // Rows follow the (cached) model capabilities only, not whether the live value has been
             // read yet, so the layout is the same right after a restart as once connected.
-            bool spatial = f.SpatialOptions.IsAvailable;
+            bool spatial = f.SpatialOptions.IsAvailable || f.OfferWindowsSpatialSound;
             SpatialRow.Visibility = spatial ? Visibility.Visible : Visibility.Collapsed;
-            SpatialValue.Text = f.State.Spatial is null ? string.Empty : f.SpatialMode switch
+            SpatialValue.Text = f.OfferWindowsSpatialSound ? "Windows" : f.State.Spatial is null ? string.Empty : f.SpatialMode switch
             {
                 SpatialAudioMode.Fixed => Loc.Get("Spatial_Fixed"),
                 SpatialAudioMode.HeadTracking => Loc.Get("Spatial_HeadTracking"),

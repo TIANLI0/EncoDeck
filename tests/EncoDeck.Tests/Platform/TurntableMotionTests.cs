@@ -35,6 +35,19 @@ public sealed class TurntableMotionTests
     }
 
     [Fact]
+    public void Air5Pro_FastDragTracksPointerAndIdleRotationContinuesAfterRelease()
+    {
+        var motion = new TurntableMotion(Enumerable.Range(0, 500).Select(i => i % 3 == 0 ? 16 : 17).ToArray());
+        motion.BeginDrag();
+        motion.DragTo(400, 500);
+        for (int i = 0; i < 6; i++) motion.Advance(1.0 / 60);
+        Assert.InRange(motion.Frame, 220, 249);
+        motion.EndDrag();
+        for (int i = 0; i < 240; i++) motion.Advance(1.0 / 60);
+        Assert.InRange(motion.Frame, 308, 312);
+    }
+
+    [Fact]
     public void ReducedMotionDisablesPlaybackButKeepsDragAndKeyboardUsable()
     {
         var motion = new TurntableMotion(Enumerable.Repeat(33, 180).ToArray());

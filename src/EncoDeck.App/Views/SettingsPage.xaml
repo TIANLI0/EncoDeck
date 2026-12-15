@@ -45,6 +45,13 @@
                             <ComboBoxItem x:Uid="Settings_Theme_Dark" Content="Dark" />
                         </ComboBox>
                     </controls:SettingRow>
+                    <controls:SettingRow x:Uid="Settings_ModelRotation" Header="Auto-rotate the model on Home">
+                        <ComboBox MinWidth="200" SelectedIndex="{x:Bind ViewModel.HomeModelRotationIndex, Mode=TwoWay}">
+                            <ComboBoxItem x:Uid="Settings_Theme_System" Content="Use system setting" />
+                            <ComboBoxItem x:Uid="Settings_ModelRotationOn" Content="On" />
+                            <ComboBoxItem x:Uid="Settings_ModelRotationOff" Content="Off" />
+                        </ComboBox>
+                    </controls:SettingRow>
                     <controls:SettingRow x:Uid="Settings_Language" Header="Language" Description="Takes effect after restarting EncoDeck.">
                         <ComboBox MinWidth="200" SelectedIndex="{x:Bind ViewModel.LanguageIndex, Mode=TwoWay}">
                             <ComboBoxItem x:Uid="Settings_Language_System" Content="Use system language" />

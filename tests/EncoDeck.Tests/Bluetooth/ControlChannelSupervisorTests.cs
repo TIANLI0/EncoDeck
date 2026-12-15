@@ -193,14 +193,14 @@ public class ControlChannelSupervisorTests
 
     private static StartupProfile ReadyXiaomi() => new(() => Task.FromResult(true), inner: EncoDeck.Protocol.Brands.Xiaomi.XiaomiDeviceProfile.Redmi);
 
-    private sealed class XiaomiConnector(bool dual) : IChannelConnector
+    private sealed class XiaomiConnector(bool? dual) : IChannelConnector
     {
         public System.Collections.Concurrent.ConcurrentQueue<XiaomiFakeEarbuds> Sessions { get; } = new();
 
         public Task<ChannelOpenResult> OpenAsync(string deviceId, IReadOnlyList<Guid> serviceUuids, CancellationToken cancellationToken)
         {
             var buds = new XiaomiFakeEarbuds();
-            buds.Values[XiaomiConfig.DualConnection] = [dual ? (byte)1 : (byte)0];
+            buds.Values[XiaomiConfig.DualConnection] = [dual switch { true => (byte)1, false => (byte)0, null => (byte)0xff }];
             Sessions.Enqueue(buds);
             return Task.FromResult(new ChannelOpenResult(ChannelOpenStatus.Opened, buds, serviceUuids[0], null));
         }
@@ -246,6 +246,27 @@ public class ControlChannelSupervisorTests
         await Task.Delay(100, TestContext.Current.CancellationToken);
         Assert.Equal(2, connector.Sessions.Count);
         Assert.Equal(DeviceConnectionState.ControlStandby, store.Current.Connection);
+    }
+
+    [Fact]
+    public async Task RedmiBuds8Pro_UnknownMultipointReleasesWithoutGuessing_ManualReadStillWorks()
+    {
+        var connector = new XiaomiConnector(null);
+        var store = new DeviceStateStore();
+        var identity = X4 with { Name = "REDMI Buds 8 Pro" };
+        store.Reset(DeviceState.Empty with { Device = identity, Profile = XiaomiDeviceProfile.Redmi });
+        await using var supervisor = new ControlChannelSupervisor(identity, XiaomiDeviceProfile.Redmi, new FakeLink(true), connector, store);
+        supervisor.Start();
+        await WaitFor(store, DeviceConnectionState.ControlStandby);
+        var first = Assert.Single(connector.Sessions);
+        await OppoDeviceControllerTests.WaitUntil(() => first.IsDisposed, 3000);
+        Assert.Single(first.Snapshot(), f => f.OpCode == XiaomiProtocol.OpGetConfig);
+        Assert.False(store.Current.Toggles.ContainsKey(DeviceToggle.DualDeviceConnection));
+        Assert.Null(supervisor.Controller);
+        supervisor.RequestReconnect();
+        await WaitFor(store, DeviceConnectionState.ControlReady);
+        Assert.NotNull(store.Current.NoiseControl);
+        Assert.Equal(2, connector.Sessions.Count);
     }
 
     [Fact]

@@ -252,6 +252,20 @@ internal static class UiSnapshot
             await File.WriteAllLinesAsync(Path.Combine(outDir, "tw4-controls.txt"), diagnostics);
             host.Store.Reset(sample);
         }
+        // The regular demo assumes that feature 24 was confirmed. Also exercise a Pro 3
+        // with no mode report, where only the Windows shortcut and a retry are appropriate.
+        if (sample.Profile is EncoDeck.Protocol.Brands.Huawei.HuaweiDeviceProfile { IsFreeBudsPro3: true } pro3
+            && sample.Device is { } buds)
+        {
+            var unconfirmed = BuiltInProfiles.Create().Single(p => p.ModelId == pro3.ModelId);
+            host.Store.Reset(BrandDemo.CreateState(unconfirmed, buds, DateTimeOffset.UtcNow));
+            main.Navigate("Sound");
+            await Task.Delay(900);
+            await CaptureAsync(main, Path.Combine(outDir, "Sound-Pro3-Unconfirmed.png"));
+            host.Store.Reset(sample);
+            await Task.Delay(500);
+            await CaptureAsync(main, Path.Combine(outDir, "Sound-Pro3-Confirmed.png"));
+        }
         // EarFun: the home noise card with its segmented sub-mode and manual level rows.
         foreach (var (name, state) in TrayScenarios(sample).Where(s => s.Name.StartsWith("Anc", StringComparison.Ordinal)))
         {

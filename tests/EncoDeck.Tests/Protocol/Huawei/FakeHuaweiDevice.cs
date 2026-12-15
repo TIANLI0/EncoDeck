@@ -42,6 +42,8 @@ internal sealed class FakeHuaweiDevice : IDuplexByteChannel
     public List<byte[]> Sources { get; } = [];
 
     public bool SpatialAvailable { get; set; }
+    public bool SpatialModeOnly { get; set; }
+    public bool NotifyOtherFeatureBeforeSpatial { get; set; }
     public byte SpatialMode { get; set; }
     public bool IgnoreSpatialWrites { get; set; }
 
@@ -135,14 +137,18 @@ internal sealed class FakeHuaweiDevice : IDuplexByteChannel
         bool isWrite = fields.Where(f => f.Key != 1).Any(f => f.Value.Length > 0);
         if (id == HuaweiCommands.FeatureSpatialAudio)
         {
-            if (!SpatialAvailable) { Reply(frame.Command, NotSupported); return; }
+            if (!SpatialAvailable || (SpatialModeOnly && fields.ContainsKey(3))) { Reply(frame.Command, NotSupported); return; }
             if (isWrite)
             {
                 if (RefusedSpatialValues.Contains(fields[2][0])) { Reply(frame.Command, NotSupported); return; }
                 if (!IgnoreSpatialWrites) SpatialMode = fields[2][0];
                 WriteAck(frame.Command);
             }
-            else Reply(frame.Command, [1, 1, 24, 2, 1, SpatialMode, 3, 1, 0]);
+            else
+            {
+                if (NotifyOtherFeatureBeforeSpatial) Reply(frame.Command, [1, 1, 2, 2, 1, 1]);
+                Reply(frame.Command, SpatialModeOnly ? [1, 1, 24, 2, 1, SpatialMode] : [1, 1, 24, 2, 1, SpatialMode, 3, 1, 0]);
+            }
             return;
         }
         if (!Features.TryGetValue(id, out var state)) { Reply(frame.Command, NotSupported); return; }

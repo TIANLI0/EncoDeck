@@ -46,7 +46,14 @@ internal sealed partial class XiaomiDeviceController
             if (!discover && !_profile.HasConfig(id)) continue;
             var value = await ReadValueAsync(id, timeout, ct).ConfigureAwait(false);
             // Don't spend up to 800 ms per unsupported setting while the phone is waiting for control.
-            if (backgroundRead && id == XiaomiConfig.DualConnection && value is [1]) return;
+            // #26: if a Buds 8 Pro doesn't answer, defer the rest to avoid competing
+            // with the phone without caching a guessed multipoint flag.
+            if (backgroundRead && id == XiaomiConfig.DualConnection
+                && (value is [1] || (_profile.ModelName == "REDMI Buds 8 Pro" && value is not [0])))
+            {
+                DiscoveryDeferred = true;
+                return;
+            }
         }
         if (discover || _profile.HasConfig(XiaomiConfig.WearDetectionSwitch))
             await ReadWearDetectionAsync(timeout, ct).ConfigureAwait(false);

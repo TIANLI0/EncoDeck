@@ -388,8 +388,24 @@ public partial class App : Application
     /// </summary>
     private void TryShowConnectionPopup(DeviceIdentity device, PopupTrigger trigger)
     {
-        _dispatcher?.TryEnqueue(() =>
+        _dispatcher?.TryEnqueue(async () =>
         {
+            if (trigger == PopupTrigger.Connected)
+            {
+                // Link events can precede the store update. Give the cached product/colour and
+                // first resource sync a bounded head start before fixing the popup's layout.
+                long deadline = Environment.TickCount64 + 1500;
+                do
+                {
+                    await Task.Delay(100);
+                    if (_exiting || Host.Store.Current.Device?.DeviceId != device.DeviceId) return;
+                    if (Host.Store.Current.Connection.IsLinkUp()
+                        && (Device.PopupMediaIsVideo || Device.PopupMediaDarkIsVideo
+                            || Device.ResourceKey?.Brand is not ("oppo" or "huawei"))) break;
+                } while (Environment.TickCount64 < deadline);
+            }
+            var state = Host.Store.Current;
+            if (_exiting || state.Device?.DeviceId != device.DeviceId || !state.Connection.IsLinkUp()) return;
             var interruption = FullscreenDetector.GetState();
             var decision = Host.PopupPolicy.Evaluate(
                 device.DeviceId,
@@ -401,10 +417,10 @@ public partial class App : Application
                 trigger: trigger);
             _logger?.LogInformation("Connection popup for {Device} ({Trigger}): {Decision}", device, trigger, decision);
             if (decision is not (PopupDecision.Show or PopupDecision.ShowPassThrough)) return;
-            Host.PopupPolicy.RecordShown(device.DeviceId, DateTimeOffset.UtcNow);
-            Windows.ShowConnectionPopup(
+            var popup = Windows.ShowConnectionPopup(
                 TimeSpan.FromSeconds(Host.Settings.Current.PopupDurationSeconds),
-                clickThrough: decision == PopupDecision.ShowPassThrough);
+                clickThrough: decision == PopupDecision.ShowPassThrough, deviceId: device.DeviceId);
+            if (popup is not null) Host.PopupPolicy.RecordShown(device.DeviceId, DateTimeOffset.UtcNow);
         });
     }
 

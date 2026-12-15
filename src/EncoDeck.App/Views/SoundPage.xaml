@@ -106,6 +106,12 @@
                     <TextBlock x:Uid="Sound_Spatial" Text="Spatial audio" Style="{StaticResource BodyStrongTextBlockStyle}" />
                     <!-- Plain radio buttons like the EQ presets: RadioButtons drops a SelectedIndex set while it builds its items. -->
                     <StackPanel x:Name="SpatialHost" Spacing="4" />
+                    <StackPanel x:Name="WindowsSpatial" Spacing="8" Visibility="Collapsed">
+                        <TextBlock x:Uid="Sound_WindowsSpatialNote" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}"
+                                   Text="The earbuds have not reported independent spatial audio. In Windows, select your headphones and choose Windows Sonic for Headphones under Spatial sound." />
+                        <Button x:Uid="Sound_OpenWindowsSpatial" Click="OnOpenWindowsSpatial" Content="Open Windows sound settings" />
+                        <Button x:Uid="Sound_RetrySpatial" Command="{x:Bind ViewModel.RefreshCommand}" IsEnabled="{x:Bind ViewModel.IsReady, Mode=OneWay}" Content="Check earbuds again" />
+                    </StackPanel>
                     <TextBlock x:Name="SpatialHiResNote" x:Uid="Spatial_HiResNote" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}"
                                Text="Hi-Res mode is on, so spatial audio is off. Turning spatial audio on turns Hi-Res mode off." />
                 </StackPanel>

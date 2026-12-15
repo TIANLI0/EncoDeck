@@ -46,6 +46,10 @@ public sealed partial class DeviceSceneView : UserControl
     private uint? _pointerId;
     private Windows.Foundation.Point _lastPoint;
 
+    internal bool? AutoRotateOverride { get; set; }
+
+    internal void RefreshMotion() => Wake();
+
     public DeviceSceneView()
     {
         InitializeComponent();
@@ -127,7 +131,7 @@ public sealed partial class DeviceSceneView : UserControl
         }
         _renderer = renderer;
         _camera.ResetImmediately();
-        _camera.AutoRotate = ShellEnvironment.AnimationsEnabled();
+        _camera.AutoRotate = AutoRotateOverride ?? ShellEnvironment.AnimationsEnabled();
         _announced = false;
         try
         {
@@ -233,7 +237,7 @@ public sealed partial class DeviceSceneView : UserControl
         // about 30, which halves the GPU read-backs. The camera moves by elapsed time, so the speed stays the same.
         if (dt < (_camera.Current == OrbitCamera.State.Rotate ? 0.030f : 0.0155f)) return;
         _lastFrame = now;
-        _camera.AutoRotate = ShellEnvironment.AnimationsEnabled();
+        _camera.AutoRotate = AutoRotateOverride ?? ShellEnvironment.AnimationsEnabled();
         _camera.Update(dt);
         try
         {

@@ -300,6 +300,8 @@ Free4 标准版 / 丹拿版的支持范围见 [设备兼容性](COMPATIBILITY.md
 | HONOR Earbuds 2 SE 可用 FreeBuds 4i 的命令控制（电量、降噪、佩戴检测） | [社区]（OpenFreebuds #56） |
 | HONOR CHOICE X5 / X5 Pro：同样的 `5A` 帧；`0108`、`2B2A` 查询不带 TLV；`2B04` TLV1 = [模式]（0 关、1 降噪、2 通透）；状态取 TLV1 的最后一个字节。Linux 上社区工具直接打开 RFCOMM 通道 18 / 12，Windows 工具经 SPP 服务连接 | [社区]（Nezerkill X5 实测、TeskiOke X5 Pro）；EncoDeck 经 SDP 查找 SPP 服务 [协议实现] |
 
+**FreeBuds Pro 3（[协议实现]，待真机验证）**　首次读取 `2BB4` 功能 24 时，若同时请求模式与场景（`01 01 18 02 00 03 00`）未得到有效模式，再只请求模式（`01 01 18 02 00`）。只有同一功能的有效模式回报才开放写入，写后按成功的查询形式进行回读。无回报时可手动重试。Windows Sonic 由系统音频端点提供，与这条耳机命令无关。
+
 ## 12. 小米 / Redmi RCSP（独立于 OPPO）
 
 来源：[BudsLink `ba3160d`](https://github.com/maniacx/BudsLink/tree/ba3160dfce72c192ebbdf2697b0341aa1e78fb56)（含 [PR #110](https://github.com/maniacx/BudsLink/pull/110) 的 REDMI Buds 6 Pro 会话记录）、[redmi-buds-bar（robin-liquidium）`e4337d2`](https://github.com/robin-liquidium/redmi-buds-bar/tree/e4337d2cb9f246c9e57d567524009d0959711825)、[mebuds `7028e23`](https://github.com/paradox-ng/mebuds/tree/7028e23435a449fd28d52fbb9ff2031946744684)、[MiBudsClient `59e0a44`](https://github.com/CesurPolat/MiBudsClient/tree/59e0a4469d80c19022d7da408453adb93b819ad3)、[OpenXia `f2650cf`](https://github.com/thetriu/OpenXia/tree/f2650cfbc62f8ebbd3c6ded9baac4027053c8f60) 与 [android_packages_apps_XiaomiTWS `0927e57`](https://github.com/web1n/android_packages_apps_XiaomiTWS/tree/0927e57cae772ac1016691b0930fb279fff51229)；Gadgetbridge、WinMi-Buds 与 redmi-buds-bar（ChristianVeneko）只用于核对事实。本项目尚未在 Windows 上用小米 / Redmi 耳机实测，下列内容为 **[社区]** 记录加 **[协议实现]**（模拟设备测试）。

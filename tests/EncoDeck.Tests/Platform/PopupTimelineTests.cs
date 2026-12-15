@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using EncoDeck.Platform.Resources;
+using EncoDeck.Platform.Media;
 using EncoDeck.Platform.Shell;
 
 namespace EncoDeck.Tests.Platform;
@@ -241,6 +242,44 @@ public sealed class AnimatedWebpTests
         Assert.False(f.DisposeToBackground);
         Assert.True(webp.Frames[1].DisposeToBackground);
         Assert.True(webp.FramesAreIndependent);
+    }
+
+    [Fact]
+    public void FixedSurface_ReusesPixelsAndClearsOldCropsAtDifferentOffsets()
+    {
+        var model = AnimatedWebp.TryParse(Sample())!;
+        var canvas = new TurntableSurface(model, 0.5);
+        var pixels = canvas.Pixels;
+        Assert.Equal((390, 390), (canvas.Width, canvas.Height));
+        var first = model.Frames[0] with { X = 0, Y = 2, Width = 4, Height = 4 };
+        Assert.True(canvas.Draw(first, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]));
+        Assert.Equal(1, pixels[390 * 4]);
+        Assert.Equal(16, pixels[2 * 390 * 4 + 7]);
+        Assert.True(canvas.Draw(first with { X = 778, Y = 778, Width = 2, Height = 2 }, [12, 23, 34, 45]));
+        Assert.Same(pixels, canvas.Pixels);
+        Assert.Equal(0, pixels[390 * 4]);
+        Assert.Equal(0, pixels[2 * 390 * 4 + 7]);
+        Assert.Equal(45, pixels[^1]);
+        Assert.False(canvas.Draw(first, [0, 0, 0, 0]));
+        Assert.Equal(45, pixels[^1]);
+    }
+
+    [Fact]
+    public void DecodeScale_UsesDisplayDensityAndRetainsNativeDetailWithoutUpsampling()
+    {
+        var model = AnimatedWebp.TryParse(Sample())!;
+        Assert.Equal(1, TurntableSurface.DecodeScale(model, 520, 280, 2));
+        Assert.Equal(420.0 / 780, TurntableSurface.DecodeScale(model, 520, 280, 1), 6);
+        Assert.Equal(1, TurntableSurface.DecodeScale(model, 2000, 1500, 2));
+    }
+
+    [Fact]
+    public void RejectsCropOutsideItsCanvas()
+    {
+        byte[] sample = Sample();
+        int frame = sample.AsSpan().IndexOf("ANMF"u8);
+        sample[frame + 8] = 255;
+        Assert.Null(AnimatedWebp.TryParse(sample));
     }
 
     [Fact]

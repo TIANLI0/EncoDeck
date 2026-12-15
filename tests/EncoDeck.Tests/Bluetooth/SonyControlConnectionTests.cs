@@ -87,6 +87,19 @@ public sealed class SonyControlConnectionTests
     }
 
     [Theory]
+    [InlineData("WH-CH720N", true, true)]
+    [InlineData("WH-CH720N", false, false)]
+    [InlineData("WH-1000XM5", true, false)]
+    [InlineData("WH-1000XM6", true, false)]
+    public void OnlyConnectedWhCh720nTriesTheVerifiedUuidBeforeWinRt(string name, bool connected, bool prefer)
+    {
+        var profile = SonyAkgProfiles.CreateBuiltIn().Single(p => p.DisplayName == name);
+        Assert.Equal(prefer, RfcommChannelConnector.PreferSonyUuid(profile, SonyAkgProfiles.PrimaryServiceUuid, connected));
+        Assert.False(RfcommChannelConnector.PreferSonyUuid(profile, SonyAkgProfiles.LegacyServiceUuid, connected));
+        Assert.False(RfcommChannelConnector.PreferSonyUuid(profile, SonyAkgProfiles.BleServiceUuid, connected));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task UnresolvedWhCh720nChannelUsesTheRequestedServiceUuid(bool useLegacyService)

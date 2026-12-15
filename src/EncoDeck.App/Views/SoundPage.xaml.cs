@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using EncoDeck.App.Services;
 using EncoDeck.App.ViewModels;
+using EncoDeck.Bluetooth.LeAudio;
 using EncoDeck.Core.Capabilities;
 using EncoDeck.Core.Profiles;
 using EncoDeck.Core.State;
@@ -537,7 +538,10 @@ public sealed partial class SoundPage : Page
     {
         // Same check as the home page row, so the row never leads to a page without this card.
         var options = f.SpatialOptions;
-        SpatialCard.Visibility = Show(options.IsAvailable);
+        SpatialCard.Visibility = Show(options.IsAvailable || f.OfferWindowsSpatialSound);
+        WindowsSpatial.Visibility = Show(f.OfferWindowsSpatialSound);
+        SpatialHost.Visibility = Show(options.IsAvailable);
+        SpatialHiResNote.Visibility = Show(options.IsAvailable && f.IsHiResOn && !f.IsMoondrop);
         if (!options.IsAvailable) return;
 
         // Official buttons: the model's spatial types; "fixed" reads "on" with spatial V1, which has no head tracking.
@@ -565,7 +569,31 @@ public sealed partial class SoundPage : Page
             button.IsChecked = f.SpatialMode == mode;
             button.IsEnabled = enabled;
         }
-        SpatialHiResNote.Visibility = Show(f.IsHiResOn && !f.IsMoondrop);
+    }
+
+    private async void OnOpenWindowsSpatial(object sender, RoutedEventArgs e)
+    {
+        if (Features.State.Device is not { } device || !Features.OfferWindowsSpatialSound) return;
+        try
+        {
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            {
+                var endpoints = await new WindowsAudioEndpointPlatform().GetRenderEndpointsAsync(CancellationToken.None);
+                if (!IsLoaded || Features.State.Device?.DeviceId != device.DeviceId) return;
+                var endpoint = endpoints.FirstOrDefault(ep => ep is { Kind: AudioEndpointKind.ClassicA2dpRender, IsActive: true, IsDisabled: false }
+                    && ep.BelongsTo(device.Address.Value));
+                if (endpoint is not null)
+                {
+                    string id = WindowsAudioEndpointPlatform.ToMmDeviceId(endpoint.InstanceId);
+                    if (await Windows.System.Launcher.LaunchUriAsync(new Uri($"ms-settings:sound-properties?endpointId={Uri.EscapeDataString(id)}"))) return;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException)
+        {
+            // The device can disappear during enumeration. The general sound page still works.
+        }
+        if (IsLoaded) await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"));
     }
 
     /// <summary>Two columns when there is room; the side cards move under the EQ when narrow or alone.</summary>

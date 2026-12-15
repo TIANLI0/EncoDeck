@@ -116,6 +116,7 @@ public sealed class DeviceManager : IDeviceManager
     // The most recently connected device wins automatic selection over earlier choices.
     private readonly object _connectionGate = new();
     private readonly Dictionary<string, long> _connectedAt = [];
+    private readonly LinkAnnouncements _announcements = new();
     private long _sequence;
     private long _selectedAt;
     private bool _startupTracked;
@@ -293,6 +294,7 @@ public sealed class DeviceManager : IDeviceManager
             // Snapshot under the gate: the Bluetooth and USB watchers raise Changed on different
             // threads, and an older snapshot applied after a newer one would corrupt _connectedAt.
             var connected = KnownDevices.Where(d => d.IsConnected).Select(d => d.Identity.DeviceId).ToHashSet();
+            _announcements.RetainConnected(connected);
             // Devices already connected at startup are not newer than the saved preference.
             bool startup = !_startupTracked;
             // A USB watcher that never completes must not keep newer connections from winning.
@@ -460,10 +462,22 @@ public sealed class DeviceManager : IDeviceManager
             }
             var supervisor = new ControlChannelSupervisor(choice.Identity, controllable, supervised, connector, _store, _policy, _allowExperimental, _loggers, trace: _trace);
             var identity = choice.Identity;
-            supervisor.LinkConnected += (_, _) => ActiveDeviceLinkConnected?.Invoke(this, identity);
+            void AnnounceConnection(bool initial)
+            {
+                lock (_connectionGate)
+                {
+                    if (_active?.Supervisor != supervisor || !supervised.IsConnected
+                        || !_announcements.ShouldAnnounce(identity.DeviceId, initial)) return;
+                }
+                ActiveDeviceLinkConnected?.Invoke(this, identity);
+            }
+            supervisor.LinkConnected += (_, _) => AnnounceConnection(initial: false);
             supervisor.CaseLidOpened += (_, _) => ActiveDeviceCaseLidOpened?.Invoke(this, identity);
             _active = new ActiveDevice(identity, supervised, supervisor, windowsUnavailable, bridgeOnly);
             supervisor.Start();
+            // Windows can finish connecting before the active device's monitor is installed.
+            // Cover that gap (including launch) without treating a control retry as a new link.
+            AnnounceConnection(initial: true);
             PageIfStranded();
             KnownDevicesChanged?.Invoke(this, EventArgs.Empty);
         }

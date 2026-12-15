@@ -209,6 +209,12 @@
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Remove hotkey</value></data>
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove hotkey</value></data>
   <data name="Settings_Theme.Header" xml:space="preserve"><value>Theme</value></data>
+  <data name="Settings_ModelRotation.Header" xml:space="preserve"><value>Auto-rotate the model on Home</value></data>
+  <data name="Settings_ModelRotationOn.Content" xml:space="preserve"><value>On</value></data>
+  <data name="Settings_ModelRotationOff.Content" xml:space="preserve"><value>Off</value></data>
+  <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>The earbuds have not reported independent spatial audio. In Windows sound settings, select your headphones and choose Windows Sonic for Headphones under Spatial sound.</value></data>
+  <data name="Sound_OpenWindowsSpatial.Content" xml:space="preserve"><value>Open Windows sound settings</value></data>
+  <data name="Sound_RetrySpatial.Content" xml:space="preserve"><value>Check earbuds again</value></data>
   <data name="Settings_Theme_System.Content" xml:space="preserve"><value>Use system setting</value></data>
   <data name="Settings_Theme_Light.Content" xml:space="preserve"><value>Light</value></data>
   <data name="Settings_Theme_Dark.Content" xml:space="preserve"><value>Dark</value></data>

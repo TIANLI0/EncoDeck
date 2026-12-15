@@ -53,6 +53,8 @@ public sealed class HuaweiDeviceProfile : IControllableProfile
     public HuaweiModel Model { get; }
     public bool SpatialConfirmed { get; }
 
+    public bool IsFreeBudsPro3 => ModelId == "huawei-freebuds-pro-3";
+
     /// <summary>
     /// The spatial modes to offer. None until the earbuds report a valid spatial state; then the model's
     /// recorded modes (or <see cref="DefaultSpatialModes"/>), minus the modes the earbuds did not confirm

@@ -8,6 +8,14 @@ public enum AppTheme
     Dark,
 }
 
+/// <summary>Idle rotation on Home only. Other animations always follow Windows.</summary>
+public enum ModelRotation
+{
+    System,
+    On,
+    Off,
+}
+
 /// <summary>Where the connection popup appears on the screen with the taskbar.</summary>
 public enum PopupPosition
 {
@@ -83,6 +91,8 @@ public sealed record AppSettings
 
     public AppTheme Theme { get; init; } = AppTheme.System;
 
+    public ModelRotation HomeModelRotation { get; init; } = ModelRotation.System;
+
     /// <summary>BCP-47 language tag, or null to follow Windows.</summary>
     public string? Language { get; init; }
 
@@ -128,6 +138,7 @@ public sealed record AppSettings
         ShowAudioTransportSwitch = ShowAudioTransportSwitch ?? true,
         HideQuickSettingsPanelWhenBluetoothOff = HideQuickSettingsPanelWhenBluetoothOff ?? true,
         QuickSettingsPanelTheme = Enum.IsDefined(QuickSettingsPanelTheme) ? QuickSettingsPanelTheme : AppTheme.System,
+        HomeModelRotation = Enum.IsDefined(HomeModelRotation) ? HomeModelRotation : ModelRotation.System,
         PopupPosition = Enum.IsDefined(PopupPosition) ? PopupPosition : PopupPosition.NearTray,
         LowBatteryThreshold = Math.Clamp(LowBatteryThreshold, 5, 50),
     };

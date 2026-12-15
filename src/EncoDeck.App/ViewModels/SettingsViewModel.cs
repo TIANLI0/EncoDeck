@@ -235,6 +235,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         set => Update(s => s with { RawProtocolLogging = value }, nameof(RawProtocolLogging));
     }
 
+    public int HomeModelRotationIndex
+    {
+        get => (int)S.HomeModelRotation;
+        set => Update(s => s with { HomeModelRotation = (ModelRotation)Math.Clamp(value, 0, 2) }, nameof(HomeModelRotationIndex));
+    }
+
     public int ThemeIndex
     {
         get => (int)S.Theme;

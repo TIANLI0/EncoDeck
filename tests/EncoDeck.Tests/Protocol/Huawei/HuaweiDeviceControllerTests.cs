@@ -97,6 +97,35 @@ public class HuaweiDeviceControllerTests
     }
 
     [Fact]
+    public async Task FreeBudsPro3_RefreshCanDiscoverSpatialAfterStartupAndReadBackModeOnly()
+    {
+        var device = new FakeHuaweiDevice { SpatialModeOnly = true, NotifyOtherFeatureBeforeSpatial = true };
+        var (controller, store) = Create(device); await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        Assert.False(Assert.IsType<HuaweiDeviceProfile>(store.Current.Profile).SpatialConfirmed);
+        Assert.Contains(device.Received, f => f.Command == HuaweiCommands.FeatureState && f.Payload.SequenceEqual(new byte[] { 1, 1, 24, 2, 0 }));
+        Assert.Equal(CommandStatus.Unsupported, (await controller.SetSpatialAudioAsync(SpatialAudioMode.Fixed, Ct)).Status);
+
+        device.SpatialAvailable = true;
+        Assert.True((await controller.RefreshAsync(Ct)).IsSuccess);
+        Assert.True(Assert.IsType<HuaweiDeviceProfile>(store.Current.Profile).SpatialConfirmed);
+        Assert.True((await controller.SetSpatialAudioAsync(SpatialAudioMode.Fixed, Ct)).IsSuccess);
+        Assert.Equal(SpatialAudioMode.Fixed, store.Current.Spatial!.Value);
+        Assert.Equal(StateSource.CommandConfirmation, store.Current.Spatial.Source);
+    }
+
+    [Fact]
+    public async Task FreeBudsPro3_InvalidSpatialModeNeverEnablesWrites()
+    {
+        var device = new FakeHuaweiDevice { SpatialAvailable = true, SpatialMode = 0xff, SpatialModeOnly = true };
+        var (controller, store) = Create(device); await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        Assert.Null(store.Current.Spatial);
+        Assert.Equal(CommandStatus.Unsupported, (await controller.SetSpatialAudioAsync(SpatialAudioMode.Fixed, Ct)).Status);
+        Assert.DoesNotContain(device.Received, f => f.Command == HuaweiCommands.FeatureState && f.Payload is [1, 1, 24, 2, 1, _]);
+    }
+
+    [Fact]
     public async Task SpatialWithoutReadBack_StaysClosed()
     {
         var device = new FakeHuaweiDevice { SpatialAvailable = false };

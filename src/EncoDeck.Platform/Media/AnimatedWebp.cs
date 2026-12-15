@@ -66,7 +66,8 @@ public sealed class AnimatedWebp
             }
             pos += 8 + (int)size + (int)(size & 1);
         }
-        if (frames.Count == 0 || canvasWidth <= 0 || canvasHeight <= 0) return null;
+        if (frames.Count == 0 || canvasWidth <= 0 || canvasHeight <= 0
+            || frames.Any(f => f.X + f.Width > canvasWidth || f.Y + f.Height > canvasHeight)) return null;
         return new AnimatedWebp(canvasWidth, canvasHeight, frames);
     }
 

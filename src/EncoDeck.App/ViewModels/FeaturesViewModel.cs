@@ -201,6 +201,9 @@ public sealed class FeaturesViewModel
     /// <summary>The spatial modes to offer. The home row and the sound card share it, so a row never opens an empty card.</summary>
     public SpatialAudioOptions SpatialOptions => SpatialAudioOptions.For(State.Profile, Has);
 
+    public bool OfferWindowsSpatialSound => State.Profile is EncoDeck.Protocol.Brands.Huawei.HuaweiDeviceProfile
+        { IsFreeBudsPro3: true, SpatialConfirmed: false };
+
     public Task<CommandResult> SetSpatialAudioAsync(SpatialAudioMode mode) => Run(() => _commands.SetSpatialAudioAsync(mode));
 
     // ---- prompt volume and bass engine -----------------------------------------------------------

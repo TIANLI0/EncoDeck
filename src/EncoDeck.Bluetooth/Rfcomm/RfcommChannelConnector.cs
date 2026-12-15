@@ -207,6 +207,16 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
                 _logger.LogInformation("{Brand} GAIA GATT connect failed: {Detail}", brand, result.Detail);
                 continue;
             }
+            // #28: even the uncached WinRT SDP lookup can stall. On this model use the
+            // reporter-verified UUID route before SDP, retaining WinRT as a second chance.
+            bool triedSonyUuid = PreferSonyUuid(profile, uuid, device.ConnectionStatus == BluetoothConnectionStatus.Connected);
+            if (triedSonyUuid)
+            {
+                var direct = await BluetoothSocketByteChannel.OpenAsync(device.BluetoothAddress, uuid, cancellationToken).ConfigureAwait(false);
+                if (direct.Status == ChannelOpenStatus.Opened) return direct;
+                connectFailure = direct;
+                _logger.LogInformation("WH-CH720N Winsock connection failed: {Detail}", direct.Detail);
+            }
             RfcommDeviceServicesResult services;
             using var lookupTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             lookupTimeout.CancelAfter(ConnectTimeout);
@@ -254,6 +264,7 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
                 var resolvable = services.Services.Where(s => ResolveRfcommChannel(s.ConnectionServiceName) > 0).ToList();
                 if (SonyAkgProfiles.IsControlService(uuid) && resolvable.Count == 0)
                 {
+                    if (triedSonyUuid) continue;
                     var diagnosis = await DiagnoseUnavailableSonyControlAsync(device, uuid, cancellationToken).ConfigureAwait(false);
                     if (diagnosis is { Status: ChannelOpenStatus.ConnectFailed })
                         connectFailure ??= diagnosis;
@@ -326,6 +337,10 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
             || deviceName.Contains("WH-1000XM6", StringComparison.OrdinalIgnoreCase))
             ? SonyMdrV2Channel
             : null;
+
+    internal static bool PreferSonyUuid(IDeviceProfile? profile, Guid service, bool classicConnected) =>
+        classicConnected && profile is SonyAkgProfile { ModelId: "sony-whch720n" }
+        && service == SonyAkgProfiles.PrimaryServiceUuid;
 
     internal static async Task<ChannelOpenResult> OpenSonyRfcommFallbackAsync(
         Guid serviceUuid, int? knownChannel,

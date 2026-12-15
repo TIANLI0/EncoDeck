@@ -4,6 +4,32 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.19.1-beta.5] - 2026-12-16 · 首页动画、连接弹窗与耳机控制 / Home animation, connection popups and headset controls
+
+### 改进与修复
+
+- **OPPO Enco Air5 Pro** 等机型的首页模型按屏幕刷新节奏绘制，复用位图并保留更多原图细节，减少拖动时的卡顿。在「设置 → 常规 → 首页耳机模型自动旋转」可选择「跟随系统」「开启」或「关闭」。关闭了 Windows 动画但想让耳机持续旋转时，请选「开启」（[#29](https://github.com/TIANLI0/EncoDeck/issues/29)）。
+- 修复开始监听时耳机已经连上而漏掉连接弹窗的问题。华为和 OPPO 耳机的动画尚未就绪时，会短暂等待素材加载。弹窗仍遵循用户设置和冷却时间（[#25](https://github.com/TIANLI0/EncoDeck/issues/25)、[#29](https://github.com/TIANLI0/EncoDeck/issues/29)）。
+- **HUAWEI FreeBuds Pro 3** 新增单独读取空间音频模式的检测方式。耳机回报有效模式后才开放原生控制。如果耳机没有回报，可在「音效」页重新检测，或打开 Windows 声音设置选用 Windows Sonic。系统空间音效和耳机原生空间音频是两项独立功能（[#25](https://github.com/TIANLI0/EncoDeck/issues/25)）。
+- **REDMI Buds 8 Pro** 后台读取双连状态没有得到有效答复时，也会提前释放控制通道，减少对手机 App 的干扰。需要电脑控制时点「读取耳机设置」（[#26](https://github.com/TIANLI0/EncoDeck/issues/26)）。
+- **realme Buds Air 5** 在经典蓝牙握手首次超时后就换用新连接重试，减少在无响应通道上的等待（[#27](https://github.com/TIANLI0/EncoDeck/issues/27)）。
+- **Sony WH-CH720N** 优先通过 Winsock 按服务 UUID 连接，避开 Windows 返回通道号 0 导致电量、降噪等控制不可用的问题（[#28](https://github.com/TIANLI0/EncoDeck/issues/28)）。
+
+以上机型仍需真机验证。反馈时请附上耳机固件版本、Windows 版本和诊断日志。
+
+---
+
+### Improvements and fixes
+
+- **OPPO Enco Air5 Pro** and other turntables on Home now follow the display refresh cycle, reuse a bitmap and retain more source detail for smoother dragging. Under Settings → General, set model rotation to On to keep it spinning when Windows animations are off, or choose Off or the system default ([#29](https://github.com/TIANLI0/EncoDeck/issues/29)).
+- Connection popups can now appear for earbuds already connected when monitoring starts. For Huawei and OPPO, the popup briefly waits for missing animation assets. Your popup preferences and cooldown still apply ([#25](https://github.com/TIANLI0/EncoDeck/issues/25), [#29](https://github.com/TIANLI0/EncoDeck/issues/29)).
+- **HUAWEI FreeBuds Pro 3** can now be queried for spatial mode alone. A valid response enables native controls. Otherwise, retry detection on the Sound page or open Windows sound settings to use Windows Sonic, a separate system effect ([#25](https://github.com/TIANLI0/EncoDeck/issues/25)).
+- **REDMI Buds 8 Pro** now releases control early even if a background multipoint query gets no valid response. To use PC controls, select “Read settings” ([#26](https://github.com/TIANLI0/EncoDeck/issues/26)).
+- **realme Buds Air 5** now retries on a fresh Classic Bluetooth connection after the first handshake timeout ([#27](https://github.com/TIANLI0/EncoDeck/issues/27)).
+- **Sony WH-CH720N** now tries Winsock by service UUID first to avoid missing battery and noise controls when Windows reports channel zero ([#28](https://github.com/TIANLI0/EncoDeck/issues/28)).
+
+Hardware verification is pending. Please include your headset firmware, Windows version and diagnostic log with any feedback.
+
 ## [1.19.1-beta.4] - 2026-12-13 · 小米 / Redmi 双连时优先使用手机 App / Phone app priority for Xiaomi and Redmi multipoint
 
 ### 修复

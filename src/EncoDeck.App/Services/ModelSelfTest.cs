@@ -66,12 +66,12 @@ internal static class ModelSelfTest
                 result["ok"] = true;
                 return;
             }
-            await view.ExerciseRotationForDiagnosticsAsync(phase => File.WriteAllText(Path.Combine(output, "phase.txt"), phase));
+            result["autoFramesInOneSecond"] = await view.ExerciseRotationForDiagnosticsAsync(phase => File.WriteAllText(Path.Combine(output, "phase.txt"), phase));
             result["state"] = view.DiagnosticState;
             window.Content = null; // Unload while XAML may still hold composition work for old frames.
             await Task.Delay(200);
             window.Content = view;
-            await view.ExerciseRotationForDiagnosticsAsync(phase => File.WriteAllText(Path.Combine(output, "phase.txt"), "reload: " + phase));
+            result["reloadAutoFramesInOneSecond"] = await view.ExerciseRotationForDiagnosticsAsync(phase => File.WriteAllText(Path.Combine(output, "phase.txt"), "reload: " + phase));
             window.Content = null;
             await Task.Delay(200);
             result["ok"] = true;

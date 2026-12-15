@@ -576,11 +576,11 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
                 return ServeOutcome.Failed;
             }
 
-            if (backgroundRead && PhonePriority)
+            if (backgroundRead && (PhonePriority || controller is BrandControllerBase { DiscoveryDeferred: true }))
             {
                 // The automatic probe stopped after reading multipoint. Never hand a half-discovered controller
                 // to a command arriving during the probe: the next loop will open a full session for it.
-                _logger.LogInformation("Xiaomi multipoint detected: deferring settings discovery to a manual request");
+                _logger.LogInformation("Xiaomi multipoint enabled or not confirmed off: deferring settings discovery to a manual request");
                 if (_link.IsConnected) SetConnection(DeviceConnectionState.ControlStandby);
                 return ServeOutcome.Released;
             }
