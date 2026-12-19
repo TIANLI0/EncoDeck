@@ -214,11 +214,6 @@ public sealed partial class DeviceViewModel : ObservableObject
     public DeviceResourceKey? ResourceKey { get; private set; }
 
     [ObservableProperty] public partial bool IsNoiseAvailable { get; set; }
-    /// <summary>
-    /// Noise control is shown but cannot be changed: over LE Audio the X4 refuses every noise-mode
-    /// change (status 0x01) once it settled in LE mode, so the controls stay greyed out.
-    /// </summary>
-    [ObservableProperty] public partial bool CanSetNoise { get; set; }
     [ObservableProperty] public partial bool IsNoisePending { get; set; }
     [ObservableProperty] public partial bool IsOffSelected { get; set; }
     [ObservableProperty] public partial bool IsAncSelected { get; set; }
@@ -446,6 +441,7 @@ public sealed partial class DeviceViewModel : ObservableObject
     {
         // Reasons the official client reports with its own message.
         (CommandStatus.Rejected, OppoDeviceController.WearRequiredDetail) => Loc.Get("Error_WearRequired"),
+        (CommandStatus.Rejected, OppoDeviceController.LeAudioNoiseRejectedDetail) => Loc.Get("Error_LeAudioNoiseRejected"),
         (CommandStatus.Rejected, "busy-other-device") => Loc.Get("Error_BusyOtherDevice"),
         (CommandStatus.Rejected, EncoDeck.Protocol.Brands.Xiaomi.XiaomiProtocol.FindWornDetail) => Loc.Get("Error_FindWhileWorn"),
         (CommandStatus.Rejected, "battery-low") => Loc.Get("Error_BatteryLow"),
@@ -750,8 +746,6 @@ public sealed partial class DeviceViewModel : ObservableObject
     private void ApplyNoise(DeviceState state, IDeviceProfile? profile)
     {
         IsNoiseAvailable = IsReady && profile is not null && profile.Capabilities.IsAvailable(DeviceCapability.NoiseCancellation, allowExperimental: false);
-        // Only models verified to refuse noise changes over LE Audio (the X4) are greyed out there.
-        CanSetNoise = IsNoiseAvailable && !(state.IsLeAudio && profile is OppoDeviceProfile { Definition.RejectsNoiseChangeOnLeAudio: true });
         IsNoisePending = state.IsPending("noise-control");
         var noise = state.NoiseControl?.Value;
         IsOffSelected = noise?.Mode == NoiseControlMode.Off;

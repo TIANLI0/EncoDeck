@@ -46,7 +46,6 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
         public OppoGattReplyTracker Replies { get; } = new();
     }
 
-    /// <summary>An earbud that sent nothing this long after a write is taken as not the primary.</summary>
     private static readonly ConcurrentDictionary<ulong, ulong> PreferredTargets = new();
 
     private readonly Lock _gate = new();
@@ -56,6 +55,7 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
     private ImmutableArray<BluetoothLEDevice> _candidates = [];
     private ImmutableArray<Endpoint> _endpoints = [];
     private ulong _primaryAddress;
+    private bool _primaryOnly;
     private Endpoint? _active;
     private readonly Channel<byte[]> _notifications = Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions
     {
@@ -87,11 +87,12 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
 
     /// <summary>
     /// Opens the channel on the bonded LE identity at <paramref name="bluetoothAddress"/> and the other
-    /// bonded earbud of the pair. Disconnected earbuds join when they connect; this never pairs or pages.
+    /// bonded earbud of the pair. A short-lived primary-only channel uses cached discovery and
+    /// leaves the normal channel's earbud preference alone. This never pairs or pages.
     /// </summary>
     internal static async Task<ChannelOpenResult> OpenAsync(ulong bluetoothAddress, CancellationToken cancellationToken, bool includeSecondary = true)
     {
-        var channel = new OppoGattByteChannel { _primaryAddress = bluetoothAddress };
+        var channel = new OppoGattByteChannel { _primaryAddress = bluetoothAddress, _primaryOnly = !includeSecondary };
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(JoinTimeout);
         try
@@ -118,7 +119,8 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
             foreach (var device in candidates) device.ConnectionStatusChanged += channel.OnConnectionStatusChanged;
 
             ChannelOpenResult? failure = null;
-            ulong preferred = PreferredTargets.GetValueOrDefault(bluetoothAddress, bluetoothAddress);            foreach (var device in candidates.OrderByDescending(d => d.BluetoothAddress == preferred))
+            ulong preferred = PreferredTargets.GetValueOrDefault(bluetoothAddress, bluetoothAddress);
+            foreach (var device in candidates.OrderByDescending(d => d.BluetoothAddress == preferred))
             {
                 if (device.ConnectionStatus != BluetoothConnectionStatus.Connected) continue;
                 failure = await channel.TryJoinAsync(device, timeout.Token).ConfigureAwait(false) ?? failure;
@@ -167,11 +169,15 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
             // Not "AccessDenied": one earbud refusing must not make the supervisor give up on control.
             if (access != DeviceAccessStatus.Allowed)
                 return ChannelOpenResult.Failed(ChannelOpenStatus.ConnectFailed, $"BLE device access: {access}");
-            // Keep the LE link while the channel is open, as the RFCOMM socket keeps the ACL.
-            session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId).AsTask(cancellationToken).ConfigureAwait(false);
-            if (session is not null) session.MaintainConnection = true;
+            // A short-lived extra channel only uses a link that is already up.
+            if (!_primaryOnly)
+            {
+                session = await GattSession.FromDeviceIdAsync(device.BluetoothDeviceId).AsTask(cancellationToken).ConfigureAwait(false);
+                if (session is not null) session.MaintainConnection = true;
+            }
 
-            var services = await device.GetGattServicesForUuidAsync(ServiceId, BluetoothCacheMode.Uncached).AsTask(cancellationToken).ConfigureAwait(false);
+            var cache = _primaryOnly ? BluetoothCacheMode.Cached : BluetoothCacheMode.Uncached;
+            var services = await device.GetGattServicesForUuidAsync(ServiceId, cache).AsTask(cancellationToken).ConfigureAwait(false);
             for (int i = 0; i < services.Services.Count; i++)
             {
                 if (i == 0) service = services.Services[i];
@@ -180,7 +186,7 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
             if (services.Status != GattCommunicationStatus.Success) return Failed(services.Status, "OPPO GATT service discovery");
             if (service is null) return ChannelOpenResult.Failed(ChannelOpenStatus.ServiceNotFound, "OPPO GATT service not found.");
 
-            var characteristics = await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached).AsTask(cancellationToken).ConfigureAwait(false);
+            var characteristics = await service.GetCharacteristicsAsync(cache).AsTask(cancellationToken).ConfigureAwait(false);
             if (characteristics.Status != GattCommunicationStatus.Success) return Failed(characteristics.Status, "OPPO GATT characteristic discovery");
             var write = characteristics.Characteristics.FirstOrDefault(c => c.Uuid == WriteId);
             var notify = characteristics.Characteristics.FirstOrDefault(c => c.Uuid == NotifyId);
@@ -243,7 +249,7 @@ internal sealed class OppoGattByteChannel : IDuplexByteChannel
         // Only noted: the other earbud may push events too, which must not pull commands over to it.
         if (_endpoints.FirstOrDefault(e => ReferenceEquals(e.Notify, sender)) is not { } endpoint) return;
         byte[] data = args.CharacteristicValue.ToArray();
-        if (endpoint.Replies.Received(data)) PreferredTargets[_primaryAddress] = endpoint.Device.BluetoothAddress;
+        if (endpoint.Replies.Received(data) && !_primaryOnly) PreferredTargets[_primaryAddress] = endpoint.Device.BluetoothAddress;
         _notifications.Writer.TryWrite(data);
     }
 

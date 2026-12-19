@@ -114,6 +114,8 @@ public sealed class OppoSession : IAsyncDisposable
 
     public bool IsOpen => Volatile.Read(ref _closed) == 0;
 
+    internal CancellationToken Lifetime => _lifetime.Token;
+
     public long DiscardedBytes => _decoder.DiscardedBytes;
 
     public void Start()

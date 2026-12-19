@@ -103,6 +103,13 @@ public partial class App : Application
             Environment.Exit(LeAudioCodecCompanion.RunElevatedApply(commandLine[(codec + 1)..]));
             return;
         }
+        // Elevated child of the Labs LE Audio left/right card: write or restore the Intel LE feature mask (DDC 0x0126).
+        int mask = Array.FindIndex(commandLine, a => string.Equals(a, LeAudioMaskCompanion.Argument, StringComparison.OrdinalIgnoreCase));
+        if (mask >= 0)
+        {
+            Environment.Exit(LeAudioMaskCompanion.RunElevated(commandLine[(mask + 1)..]) ? 0 : 1);
+            return;
+        }
         // The MSIX StartupTask launches without arguments; treat it like the Run entry's --background.
         if (PackageIdentity.IsPackaged
             && Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind

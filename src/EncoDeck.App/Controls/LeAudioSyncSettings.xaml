@@ -22,6 +22,13 @@
     <Button x:Name="Centered" Click="OnCentered" Style="{StaticResource AccentButtonStyle}" Visibility="Collapsed" />
     <Button x:Name="Offset" Click="OnOffset" Visibility="Collapsed" />
    </local:WrapPanel>
+   <!-- User-mode candidate for the same offset: the Intel controller's LE feature mask (DDC 0x0126). -->
+   <TextBlock x:Name="MaskTitle" x:Uid="LeAudioSync_MaskTitle" Style="{StaticResource BodyStrongTextBlockStyle}" Visibility="Collapsed" />
+   <TextBlock x:Name="MaskStatus" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
+   <local:WrapPanel HorizontalSpacing="8" VerticalSpacing="8">
+    <Button x:Name="ApplyMask" x:Uid="LeAudioSync_MaskApply" Click="OnApplyMask" Visibility="Collapsed" />
+    <Button x:Name="RestoreMask" x:Uid="LeAudioSync_MaskRestore" Click="OnRestoreMask" Visibility="Collapsed" />
+   </local:WrapPanel>
    <TextBlock x:Uid="LeAudioSync_Notes" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}" />
    <Expander x:Uid="LeAudioSync_Help" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
     <StackPanel Spacing="10">

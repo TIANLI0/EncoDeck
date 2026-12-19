@@ -206,6 +206,7 @@
                 </StackPanel>
                 <Grid Margin="0,8,0,0">
                 <controls:DeviceModelView x:Name="Model" Height="280" Visibility="{x:Bind services:Ui.VisibleIfText(ViewModel.DeviceModelPath), Mode=OneWay}"
+                                          PlaybackBackground="{ThemeResource NavigationViewContentBackground}"
                                           ModelPath="{x:Bind ViewModel.DeviceModelPath, Mode=OneWay}"
                                           ImagePath="{x:Bind ViewModel.DeviceImagePath, Mode=OneWay}"
                                           IsHeadphones="{x:Bind ViewModel.IsHeadphones, Mode=OneWay}" />

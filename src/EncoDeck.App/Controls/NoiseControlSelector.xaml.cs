@@ -81,7 +81,7 @@ public sealed partial class NoiseControlSelector : UserControl
             button.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             if (show) Grid.SetColumn(button, visible++);
             button.IsChecked = _pendingMode is { } pending ? mode == pending : NoiseModes.IsSelected(vm, mode);
-            button.IsEnabled = vm.CanSetNoise;
+            button.IsEnabled = vm.IsNoiseAvailable;
             ring.Waiting = mode == _pendingMode;
         }
         if (ModeGrid.ColumnDefinitions.Count != visible)

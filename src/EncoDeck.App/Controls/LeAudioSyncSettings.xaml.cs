@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Threading.Tasks;
 using EncoDeck.App.Services;
 using EncoDeck.Platform.LeAudioSync;
 using Microsoft.UI.Xaml;
@@ -76,6 +77,32 @@ public sealed partial class LeAudioSyncSettings : UserControl
         Offset.Visibility = checking ? Visibility.Visible : Visibility.Collapsed;
         Check.Visibility = on && status.State is LeAudioSyncState.NeedsCheck or LeAudioSyncState.Aligned
             ? Visibility.Visible : Visibility.Collapsed;
+
+        // Controller-level candidate: the Intel LE feature mask. Offered next to the calibration on the same PCs.
+        bool canMask = supported;
+        MaskTitle.Visibility = canMask ? Visibility.Visible : Visibility.Collapsed;
+        ApplyMask.Visibility = canMask ? Visibility.Visible : Visibility.Collapsed;
+        RestoreMask.Visibility = canMask ? Visibility.Visible : Visibility.Collapsed;
+        if (canMask)
+        {
+            ApplyMask.IsEnabled = true;
+            RestoreMask.IsEnabled = System.IO.File.Exists(IntelLeAudioFeatureMask.OriginalPath);
+            if (LeAudioMaskCompanion.ReadLastResult() is { } last)
+            {
+                MaskStatus.Text = last.Ok
+                    ? Loc.Format("LeAudioSync_MaskApplied", last.Mask ?? "?")
+                    : Loc.Format("LeAudioSync_MaskFailed", last.Detail);
+                MaskStatus.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                MaskStatus.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            MaskStatus.Visibility = Visibility.Collapsed;
+        }
     }
 
     private static string StatusText(LeAudioSyncStatus status) => status.State switch
@@ -103,4 +130,37 @@ public sealed partial class LeAudioSyncSettings : UserControl
     private void OnCentered(object sender, RoutedEventArgs e) => Companion.Guard.ConfirmAligned();
 
     private void OnOffset(object sender, RoutedEventArgs e) => Companion.Guard.ReportOffset();
+
+    private async void OnApplyMask(object sender, RoutedEventArgs e) => await RunMaskAsync(apply: true);
+
+    private async void OnRestoreMask(object sender, RoutedEventArgs e) => await RunMaskAsync(apply: false);
+
+    private async Task RunMaskAsync(bool apply)
+    {
+        ApplyMask.IsEnabled = false;
+        RestoreMask.IsEnabled = false;
+        try
+        {
+            LeAudioMaskCompanion.MaskResult result = apply
+                ? await LeAudioMaskCompanion.ApplyAsync()
+                : await LeAudioMaskCompanion.RestoreAsync();
+            MaskStatus.Text = result.Ok
+                ? Loc.Format("LeAudioSync_MaskApplied", result.Mask ?? "?")
+                : Loc.Format("LeAudioSync_MaskFailed", result.Detail);
+            MaskStatus.Visibility = Visibility.Visible;
+            if (!result.Ok) CardNotice.Show(Notice, InfoBarSeverity.Error, result.Detail);
+        }
+        catch (OperationCanceledException)
+        {
+            CardNotice.Show(Notice, InfoBarSeverity.Warning, Loc.Get("LeAudioSync_MaskDenied"));
+        }
+        catch (Exception ex)
+        {
+            CardNotice.Show(Notice, InfoBarSeverity.Error, ex.Message);
+        }
+        finally
+        {
+            Refresh();
+        }
+    }
 }

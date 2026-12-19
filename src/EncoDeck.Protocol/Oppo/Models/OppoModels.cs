@@ -21,8 +21,8 @@ public static class OppoModels
     {
         ModelId = "oppo-enco-x4",
         SupportsLeAudioPairing = true,
-        // Verified on fw 130: 0x0404 01 01 … answers 01 over the LE control channel once in LE mode.
-        RejectsNoiseChangeOnLeAudio = true,
+        // Firmware 136: 0x0404 01 01 … and 0x010C confirmed on primary GATT with RFCOMM held.
+        PreferGattNoiseOnLeAudio = true,
         DisplayName = "OPPO Enco X4",
         ImageKey = "enco-x4",
         ProductIds = [0x06EC10],

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
+using EncoDeck.App.Services;
 using EncoDeck.Core.Configuration;
 using EncoDeck.Platform.Media;
 using EncoDeck.Platform.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -18,8 +20,8 @@ namespace EncoDeck.App.Controls;
 
 /// <summary>
 /// HeyMelody's 3D device model. Either a 360° turntable stored as an animated WebP whose frames are
-/// evenly spaced viewing angles — drag horizontally (or use the arrow keys) to rotate; it plays
-/// continuously by default, using the original WebP timing; each angle is decoded at display
+/// evenly spaced viewing angles — continuous playback or manual drag and arrow keys, according
+/// to the user's motion preference. Each angle is decoded at display
 /// resolution, with a small cache — or a real 3D scene (<c>.vfxms</c>), shown by
 /// <see cref="DeviceSceneView"/>. Without a model, or until the scene is ready, it shows the still
 /// product image.
@@ -41,6 +43,23 @@ public sealed partial class DeviceModelView : UserControl
 
     public static readonly DependencyProperty ImagePathProperty = DependencyProperty.Register(
         nameof(ImagePath), typeof(string), typeof(DeviceModelView), new PropertyMetadata(null, (d, _) => ((DeviceModelView)d).Still.SourcePath = ((DeviceModelView)d).ImagePath));
+
+    // The animated control's swap chain composites directly over Mica. Match the navigation
+    // content layer under the rest of the page, including when its theme changes.
+    public static readonly DependencyProperty PlaybackBackgroundProperty = DependencyProperty.Register(
+        nameof(PlaybackBackground), typeof(SolidColorBrush), typeof(DeviceModelView),
+        new PropertyMetadata(null, (d, _) => ((DeviceModelView)d).UpdatePlaybackBackground()));
+
+    public SolidColorBrush? PlaybackBackground
+    {
+        get => (SolidColorBrush?)GetValue(PlaybackBackgroundProperty);
+        set => SetValue(PlaybackBackgroundProperty, value);
+    }
+
+    private void UpdatePlaybackBackground()
+    {
+        if (_player is not null) _player.Control.ClearColor = PlaybackBackground?.Color ?? Microsoft.UI.Colors.Transparent;
+    }
 
     /// <summary>Frames kept when not every angle fits <see cref="KeepAllBudgetBytes"/>.</summary>
     private const int CacheCapacity = 24;
@@ -66,25 +85,23 @@ public sealed partial class DeviceModelView : UserControl
     /// <summary>The model path being loaded or shown; a newer request supersedes an older load.</summary>
     private string? _requestedPath;
     private TurntableMotion? _motion;
+    private TurntablePlayer? _player;
     private int _loadVersion;
     private int _cacheVersion;
     private int _shown = -1;
     private int _wanted = -1;
     private volatile bool _decoding;
     private double _decodeScale;
-    private uint _pointerId;
-    private bool _dragging;
+    private uint? _pointerId;
     private double _dragStartX;
     private bool _rendering;
     private long _lastTick;
     /// <summary>
     /// Playback is wanted (a model is shown and, without <see cref="Loop"/>, not finished) and not paused by the host.
     /// Rendering also stops while there is nothing to draw (window hidden, control collapsed) or nothing moves
-    /// (Windows animations off and no drag easing out); <see cref="Wake"/> restarts it.
+    /// (manual mode and no drag easing out); <see cref="Wake"/> restarts it.
     /// </summary>
     private bool _playing;
-    /// <summary>When the shown angle last changed or the user last touched it (Environment.TickCount64).</summary>
-    private long _lastMotion;
     private XamlRoot? _root;
     public bool Loop { get; set; } = true;
     private ModelRotation _rotation;
@@ -97,17 +114,13 @@ public sealed partial class DeviceModelView : UserControl
             _rotation = value;
             Scene.AutoRotateOverride = value switch { ModelRotation.On => true, ModelRotation.Off => false, _ => null };
             Scene.RefreshMotion();
-            Wake();
+            RefreshMotion();
         }
     }
 
     private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
     private double _playbackElapsed;
     internal event EventHandler<bool>? ModelAvailabilityChanged;
-
-    /// <summary>With animations off, the turntable only moves while a drag eases out (about three seconds); it rests after this.</summary>
-    private const long RestAfterMs = 4000;
-    private int _presented;
 
     public void PauseAnimation()
     {
@@ -154,7 +167,29 @@ public sealed partial class DeviceModelView : UserControl
     }
 
     private void OnAnimationsEnabledChanged(Windows.UI.ViewManagement.UISettings sender, object args) =>
-        _ui.TryEnqueue(() => { if (IsLoaded) { Wake(); Scene.RefreshMotion(); } });
+        _ui.TryEnqueue(() => { if (IsLoaded) { RefreshMotion(); Scene.RefreshMotion(); } });
+
+    private void RefreshMotion()
+    {
+        if (_motion is null) return;
+        bool autoplay = Scene.AutoRotateOverride ?? ShellEnvironment.AnimationsEnabled();
+        if (_motion.AutoPlay != autoplay)
+        {
+            StopRendering();
+            _pointerId = null;
+            Root.ReleasePointerCaptures();
+            _motion.AutoPlay = autoplay;
+        }
+        if (Loop)
+        {
+            // Only the manual turntable should capture a pointer, claim keyboard focus or
+            // advertise dragging. Leave single-play popups and interactive 3D scenes alone.
+            IsHitTestVisible = IsTabStop = !autoplay;
+            ProtectedCursor = autoplay ? null : InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast);
+            AutomationProperties.SetName(this, Loc.Get(autoplay ? "Home_Model_Automatic" : "Home_Model_Name"));
+        }
+        Wake();
+    }
 
     /// <summary>The first 3D frame is up: cross-fade from the still image, as HeyMelody does (600 ms).</summary>
     private void RevealScene()
@@ -195,7 +230,7 @@ public sealed partial class DeviceModelView : UserControl
     internal string DiagnosticState =>
         Scene.Visibility == Visibility.Visible
             ? $"{Scene.DiagnosticState} still={Still.Visibility}"
-            : $"model={(_model is null ? "none" : $"{_model.Frames.Count} frames {_model.CanvasWidth}x{_model.CanvasHeight}")} shown={_shown} cache={_cache.Count} keepAll={_keepAll} still={Still.Visibility}";
+            : $"model={(_model is null ? "none" : $"{_model.Frames.Count} frames {_model.CanvasWidth}x{_model.CanvasHeight}")} shown={(_player is { IsPlaying: true } ? _player.Frame : _shown)} automatic={_player?.Presented ?? 0} cache={_cache.Count} keepAll={_keepAll} still={Still.Visibility}";
 
     /// <summary>Still image used when there is no turntable.</summary>
     public string? ImagePath
@@ -235,7 +270,6 @@ public sealed partial class DeviceModelView : UserControl
         ModelBox.Visibility = hasModel ? Visibility.Visible : Visibility.Collapsed;
         Still.Visibility = hasModel ? Visibility.Collapsed : Visibility.Visible;
         ModelAvailabilityChanged?.Invoke(this, hasModel);
-        ProtectedCursor = hasModel ? InputSystemCursor.Create(InputSystemCursorShape.SizeWestEast) : null;
         if (_model is null) return;
 
         ModelCanvas.Width = _model.CanvasWidth;
@@ -243,6 +277,7 @@ public sealed partial class DeviceModelView : UserControl
         _motion = new TurntableMotion(_model.Frames.Select(f => f.DurationMs).ToArray());
         _playbackElapsed = 0;
         PlanCache(_model);
+        RefreshMotion();
         _decoderCancel = new CancellationTokenSource();
         var loaded = _model;
         var token = _decoderCancel.Token;
@@ -255,7 +290,8 @@ public sealed partial class DeviceModelView : UserControl
     {
         Release();
         ModelBox.Visibility = Visibility.Collapsed;
-        ProtectedCursor = null;
+        IsHitTestVisible = IsTabStop = true;
+        AutomationProperties.SetName(this, Loc.Get("Home_Model_Name"));
         // No placeholder while the scene loads: the model fades in on its own (the still returns on failure).
         Still.Visibility = Visibility.Collapsed;
         Still.Opacity = 1;
@@ -282,6 +318,11 @@ public sealed partial class DeviceModelView : UserControl
 
     private void StopRendering()
     {
+        if (_player is { IsPlaying: true })
+        {
+            _player.Pause();
+            ModelBox.Visibility = Visibility.Visible;
+        }
         if (!_rendering) return;
         CompositionTarget.Rendering -= OnAnimationTick;
         _rendering = false;
@@ -293,9 +334,28 @@ public sealed partial class DeviceModelView : UserControl
     /// </summary>
     private void Wake()
     {
-        if (!_playing || _model is null) return;
-        _lastMotion = Environment.TickCount64;
-        if (_rendering) return;
+        if (!_playing || _model is null || _motion is null || _canvas is null) return;
+        if (!IsLoaded || Visibility != Visibility.Visible || XamlRoot?.IsHostVisible == false)
+        {
+            StopRendering();
+            return;
+        }
+        if (_rendering || _player is { IsPlaying: true }) return;
+        if (Loop && _motion.AutoPlay && _model.Frames.Count > 1)
+        {
+            _direction = 1;
+            if (_player is null)
+            {
+                _player = new TurntablePlayer(_motion, _model, RequestFrame);
+                UpdatePlaybackBackground();
+                Root.Children.Add(_player.Control);
+            }
+            _player.Start(_canvas);
+            ModelBox.Visibility = Visibility.Collapsed;
+            return;
+        }
+        ShowFrame(_motion.Frame);
+        if (Loop && (_model.Frames.Count == 1 || !_motion.IsMoving)) return;
         _rendering = true;
         _lastTick = Stopwatch.GetTimestamp();
         CompositionTarget.Rendering += OnAnimationTick;
@@ -319,7 +379,6 @@ public sealed partial class DeviceModelView : UserControl
     private void OnAnimationTick(object? sender, object args)
     {
         if (_model is null || _motion is null || !IsLoaded || !_playing) { StopRendering(); return; }
-        long now = Environment.TickCount64;
         long tick = Stopwatch.GetTimestamp();
         double elapsed = Stopwatch.GetElapsedTime(_lastTick, tick).TotalSeconds;
         _lastTick = tick;
@@ -330,11 +389,10 @@ public sealed partial class DeviceModelView : UserControl
             StopRendering();
             return;
         }
-        bool animate = Scene.AutoRotateOverride ?? ShellEnvironment.AnimationsEnabled();
         if (!Loop)
         {
             _playbackElapsed += elapsed;
-            if (!animate || _playbackElapsed >= _model.Frames.Sum(f => f.DurationMs) / 1000.0)
+            if (!_motion.AutoPlay || _playbackElapsed >= _model.Frames.Sum(f => f.DurationMs) / 1000.0)
             {
                 ShowFrame(_model.Frames.Count - 1);
                 _playing = false;
@@ -343,21 +401,18 @@ public sealed partial class DeviceModelView : UserControl
             }
         }
         int before = _motion.Frame;
-        _motion.Advance(elapsed, animate);
+        _motion.Advance(elapsed);
         int after = _motion.Frame;
         if (after != before) _direction = Step(before, after, _model.Frames.Count);
         if (after != _shown) ShowFrame(after);
-        if (after != before || _dragging) _lastMotion = now;
-        // Windows animations off: only a drag moves it (and eases out for about three seconds). At rest, stop ticking
-        // until the next input (Wake).
-        else if (!animate && now - _lastMotion > RestAfterMs) StopRendering();
+        if (!_motion.IsMoving) StopRendering();
     }
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (_model is null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !Root.CapturePointer(e.Pointer)) return;
-        _motion?.BeginDrag();
-        _dragging = true;
+        if (!Loop || _motion is not { AutoPlay: false } || _pointerId is not null ||
+            !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || !Root.CapturePointer(e.Pointer)) return;
+        _motion.BeginDrag();
         Wake();
         _pointerId = e.Pointer.PointerId;
         _dragStartX = e.GetCurrentPoint(this).Position.X;
@@ -367,7 +422,7 @@ public sealed partial class DeviceModelView : UserControl
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragging || _model is null || e.Pointer.PointerId != _pointerId) return;
+        if (e.Pointer.PointerId != _pointerId) return;
         double dx = e.GetCurrentPoint(this).Position.X - _dragStartX;
         RotateDrag(dx);
         e.Handled = true;
@@ -394,8 +449,14 @@ public sealed partial class DeviceModelView : UserControl
         Scene.ExerciseForDiagnosticsAsync(output, progress);
 
     /// <summary>Exercises the same drag/decoding/cache path in an off-screen diagnostic window.</summary>
-    internal async Task<int> ExerciseRotationForDiagnosticsAsync(Action<string> progress)
+    internal async Task<(int Automatic, int Busy)> ExerciseRotationForDiagnosticsAsync(Action<string> progress)
     {
+        bool ModelReceivesInput()
+        {
+            var center = TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(ActualWidth / 2, ActualHeight / 2));
+            return VisualTreeHelper.FindElementsInHostCoordinates(center, XamlRoot.Content).Contains(Root);
+        }
+
         async Task WaitForFrame()
         {
             long deadline = Environment.TickCount64 + 10_000;
@@ -410,15 +471,38 @@ public sealed partial class DeviceModelView : UserControl
         RotationMode = ModelRotation.On;
         progress("automatic rotation");
         await Task.Delay(350);
-        int presented = _presented;
+        if (IsHitTestVisible || IsTabStop || ProtectedCursor is not null || ModelReceivesInput())
+            throw new InvalidOperationException("Automatic rotation accepts input.");
+        int presented = _player?.Presented ?? 0;
         await Task.Delay(1000);
-        int autoFrames = _presented - presented;
-        if (autoFrames == 0 && _model.Frames.Count > 1 && _model.Frames.All(f => f.DurationMs < 500))
-            throw new InvalidOperationException("No frames presented during automatic rotation: " + DiagnosticState);
+        int autoFrames = (_player?.Presented ?? 0) - presented;
+        progress("automatic rotation while the UI thread is busy");
+        presented = _player?.Presented ?? 0;
+        // Model the synchronous title-bar mouse-down loop without taking over the user's mouse.
+        Thread.Sleep(350);
+        int busyFrames = (_player?.Presented ?? 0) - presented;
+        bool fastLoop = _model.Frames.Count > 1 && _model.Frames.All(f => f.DurationMs < 150);
+        if (fastLoop && (autoFrames <= 0 || busyFrames <= 0))
+            throw new InvalidOperationException($"Rotation stalled (auto={autoFrames}, busy={busyFrames}): " + DiagnosticState);
+        progress("hiding, restoring and resizing the animated model");
+        Visibility = Visibility.Collapsed;
+        presented = _player?.Presented ?? 0;
+        await Task.Delay(100);
+        if (_player is { IsPlaying: true } || (_player?.Presented ?? 0) != presented)
+            throw new InvalidOperationException("Hidden model kept playing.");
+        Visibility = Visibility.Visible;
+        Height = 160;
+        await Task.Delay(500);
+        if (fastLoop && (_player?.Presented ?? 0) - presented < 2)
+            throw new InvalidOperationException("Rotation did not resume after restoring the model.");
+        Height = 400;
+        await Task.Delay(300);
+        RotationMode = ModelRotation.Off;
+        if (!IsHitTestVisible || !IsTabStop || _player is { IsPlaying: true } || !ModelReceivesInput())
+            throw new InvalidOperationException("Manual rotation unavailable.");
         PauseAnimation();
         await WaitForFrame();
         var bitmap = _surface;
-        _dragging = true;
         _motion!.BeginDrag();
         progress("rotating through cache eviction");
         for (int i = 0; i < 240; i++)
@@ -442,30 +526,30 @@ public sealed partial class DeviceModelView : UserControl
         for (int step = 0; step < 12; step++) _motion!.Advance(0.1);
         ShowFrame(_motion!.Frame);
         await WaitForFrame();
-        _dragging = false;
         _motion.EndDrag();
-        int beforePlayback = _motion.Frame;
-        for (int i = 0; i < 45; i++) _motion.Advance(0.1);
-        if (beforePlayback == _motion.Frame) throw new InvalidOperationException("Playback did not resume after dragging.");
-        ShowFrame(_motion.Frame);
-        await WaitForFrame();
+        presented = _player?.Presented ?? 0;
+        RotationMode = ModelRotation.On;
+        ResumeAnimation();
+        await Task.Delay(500);
+        if (fastLoop && (_player?.Presented ?? 0) - presented < 2)
+            throw new InvalidOperationException("Playback did not resume after dragging.");
         progress("rotation completed");
-        return autoFrames;
+        return (autoFrames, busyFrames);
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        if (!_dragging || e.Pointer.PointerId != _pointerId) return;
-        _dragging = false;
+        if (e.Pointer.PointerId != _pointerId) return;
+        _pointerId = null;
         _motion?.EndDrag();
         Root.ReleasePointerCapture(e.Pointer);
     }
 
     private void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (_model is null || e.Key is not (Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)) return;
-        _motion?.Step(e.Key == Windows.System.VirtualKey.Right ? 5 : -5);
-        if (_motion is not null) ShowFrame(_motion.Frame);
+        if (!Loop || _motion is not { AutoPlay: false } || e.Key is not (Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right)) return;
+        _motion.Step(e.Key == Windows.System.VirtualKey.Right ? 5 : -5);
+        ShowFrame(_motion.Frame);
         Wake();
         e.Handled = true;
     }
@@ -473,12 +557,17 @@ public sealed partial class DeviceModelView : UserControl
     // ---- decoding --------------------------------------------------------------------------------
     //
     // Frames are decoded on a background thread, ahead of playback, at the size they are drawn;
-    // the UI thread only copies the ready pixels into one reused bitmap. When every angle fits in
+    // the presenter copies ready pixels into one reused bitmap. When every angle fits in
     // the memory budget they are all kept, so after one turn nothing is decoded any more.
 
     private void ShowFrame(int index)
     {
-        if (_model is not { } model || index < 0 || index >= model.Frames.Count) return;
+        if (_player is not { IsPlaying: true } && RequestFrame(index) is { } pixels && _shown != index) Apply(index, pixels);
+    }
+
+    private byte[]? RequestFrame(int index)
+    {
+        if (_model is not { } model || index < 0 || index >= model.Frames.Count) return null;
         Volatile.Write(ref _wanted, index);
         byte[]? pixels;
         bool complete;
@@ -488,8 +577,8 @@ public sealed partial class DeviceModelView : UserControl
             complete = _cache.Count + _failed.Count == model.Frames.Count;
             if (pixels is not null && !_keepAll) Touch(index);
         }
-        if (pixels is not null && _shown != index) Apply(index, pixels);
         if (!complete && _decoderWake.CurrentCount == 0) _decoderWake.Release();
+        return pixels;
     }
 
     /// <summary>Background decoder: the wanted angle first, then the next ones in the direction of travel.</summary>
@@ -514,7 +603,8 @@ public sealed partial class DeviceModelView : UserControl
                         if (pixels is null) { _failed.Add(index); continue; }
                         Remember(index, pixels);
                     }
-                    if (Volatile.Read(ref _wanted) == index) _ui.TryEnqueue(DispatcherQueuePriority.High, () => ShowReady(model, index));
+                    if (Volatile.Read(ref _player) is not { IsPlaying: true } && Volatile.Read(ref _wanted) == index)
+                        _ui.TryEnqueue(DispatcherQueuePriority.High, () => ShowReady(model, index));
                 }
             }
         }
@@ -612,7 +702,8 @@ public sealed partial class DeviceModelView : UserControl
         if (Math.Abs(fit - _decodeScale) / Math.Max(_decodeScale, 0.01) > 0.15)
         {
             PlanCache(_model);
-            ShowFrame(Math.Max(_wanted, 0));
+            if (_player is { IsPlaying: true }) _player.SetSurface(_canvas);
+            else ShowFrame(Math.Max(_wanted, 0));
         }
     }
 
@@ -629,7 +720,6 @@ public sealed partial class DeviceModelView : UserControl
         _canvas.Pixels.CopyTo(0, _surface.PixelBuffer, 0, _canvas.Pixels.Length);
         _surface.Invalidate();
         _shown = index;
-        _presented++;
     }
 
     private void Remember(int index, byte[] pixels)
@@ -669,11 +759,14 @@ public sealed partial class DeviceModelView : UserControl
         _loadVersion++;
         _playing = false;
         StopRendering();
+        _player?.Dispose();
+        _player = null;
         _decoderCancel?.Cancel();
         _decoderCancel = null;
-        _dragging = false;
+        _pointerId = null;
         _motion = null;
         Root.ReleasePointerCaptures();
+        ProtectedCursor = null;
         ClearCache();
         FrameImage.Source = null;
         _surface = null;

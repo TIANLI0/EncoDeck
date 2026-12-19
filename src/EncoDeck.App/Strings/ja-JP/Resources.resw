@@ -57,6 +57,7 @@
   <data name="Error_Timeout" xml:space="preserve"><value>イヤホンが応答しませんでした。設定は変更されていません。</value></data>
   <data name="Error_Transport" xml:space="preserve"><value>コントロール接続に失敗しました。もう一度お試しください。</value></data>
   <data name="Error_Rejected" xml:space="preserve"><value>イヤホンがこの設定を拒否しました。</value></data>
+  <data name="Error_LeAudioNoiseRejected" xml:space="preserve"><value>イヤホンがノイズコントロールの変更を受け付けませんでした。EncoDeck の接続を維持し、装着テストや聴力テストを終了してからもう一度お試しください。</value></data>
   <data name="Error_Unsupported" xml:space="preserve"><value>このイヤホンはこの機能に対応していません。</value></data>
   <data name="Error_NotConnected" xml:space="preserve"><value>イヤホンのコントロールチャネルが接続されていません。</value></data>
   <data name="Error_LeAudioOnClassic" xml:space="preserve"><value>LE Audio のコントロールチャネルの準備ができていません。しばらくしてから再試行するか、イヤホンをケースに戻してから再度取り出してください。LC3 オーディオの中断を避けるため、EncoDeck はクラシック Bluetooth によるコントロールを試行しません。</value></data>
@@ -210,6 +211,7 @@
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>ホットキーを削除</value></data>
   <data name="Settings_Theme.Header" xml:space="preserve"><value>テーマ</value></data>
   <data name="Settings_ModelRotation.Header" xml:space="preserve"><value>ホームでイヤホンを自動回転</value></data>
+  <data name="Settings_ModelRotation.Description" xml:space="preserve"><value>自動回転をオフにすると、事前にレンダリングされたモデルを左右にドラッグして、さまざまな角度から確認できます。</value></data>
   <data name="Settings_ModelRotationOn.Content" xml:space="preserve"><value>オン</value></data>
   <data name="Settings_ModelRotationOff.Content" xml:space="preserve"><value>オフ</value></data>
   <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>イヤホン側の空間オーディオ機能を確認できませんでした。Windows のサウンド設定でこのイヤホンを選び、空間オーディオを「Windows Sonic for Headphones」に設定できます。</value></data>
@@ -379,6 +381,7 @@
   <data name="Home_Spatial.Text" xml:space="preserve"><value>空間オーディオ</value></data>
   <data name="Home_GameMode.Header" xml:space="preserve"><value>ゲームモード</value></data>
   <data name="Home_Model_Name" xml:space="preserve"><value>イヤホンの 3D モデル。ドラッグまたは矢印キーで回転します</value></data>
+  <data name="Home_Model_Automatic" xml:space="preserve"><value>自動回転するイヤホンのモデル</value></data>
   <data name="Home_GenericModel_Message" xml:space="preserve"><value>このイヤホン（製品 ID {0}）はモデル一覧にないため、バッテリーとファームウェアの情報のみ表示します。</value></data>
   <data name="Error_CycleAtLeastOne" xml:space="preserve"><value>1 つ以上選択してください</value></data>
   <data name="Gesture_CycleTitle" xml:space="preserve"><value>{0}で切り替えるノイズコントロールモード</value></data>
@@ -815,7 +818,6 @@
   <data name="Connection_WaitingForLeAudio" xml:space="preserve"><value>LC3 を待機中 · ケースのボタンを長押しして再接続</value></data>
   <data name="LeAudio_Title.Text" xml:space="preserve"><value>LE Audio（LC3）接続（試験的）</value></data>
   <data name="LeAudio_Summary.Text" xml:space="preserve"><value>クラシック Bluetooth の A2DP ではなく、LE Audio と LC3 コーデックで Windows がこのイヤホンに接続できるようにします。PC の Bluetooth が LE Audio に対応している必要があります。</value></data>
-  <data name="LeAudio_NoiseNote.Text" xml:space="preserve"><value>Enco X4 は LE Audio に切り替えると、PC からのノイズコントロール変更を受け付けません。イヤホン本体で変更してください。</value></data>
   <data name="LeAudio_Switch" xml:space="preserve"><value>LE Audio に切り替え</value></data>
   <data name="LeAudio_Restore" xml:space="preserve"><value>LE Audio のペアリングを削除</value></data>
   <data name="LeAudio_StatusLe" xml:space="preserve"><value>左右両方のイヤホンが LE でペアリング済みです。実際のオーディオ接続は Windows が管理します。</value></data>
@@ -834,6 +836,12 @@
   <data name="LeAudioSync_CheckPrompt" xml:space="preserve"><value>テスト音（左右まったく同じクリック音）を再生しています。頭の真ん中で聞こえますか？</value></data>
   <data name="LeAudioSync_Centered" xml:space="preserve"><value>真ん中で聞こえる</value></data>
   <data name="LeAudioSync_Offset" xml:space="preserve"><value>片側に寄る／2 回に聞こえる</value></data>
+  <data name="LeAudioSync_MaskTitle.Text" xml:space="preserve"><value>Intel LE Audio 修復ビット（試験的）</value></data>
+  <data name="LeAudioSync_MaskApply.Content" xml:space="preserve"><value>修復ビットを書き込む</value></data>
+  <data name="LeAudioSync_MaskRestore.Content" xml:space="preserve"><value>元の値に戻す</value></data>
+  <data name="LeAudioSync_MaskApplied" xml:space="preserve"><value>コントローラーの機能マスクは {0} になりました。</value></data>
+  <data name="LeAudioSync_MaskFailed" xml:space="preserve"><value>Intel の機能マスクを変更できませんでした: {0}</value></data>
+  <data name="LeAudioSync_MaskDenied" xml:space="preserve"><value>管理者の確認が取り消されたため、変更していません。</value></data>
   <data name="LeAudioSync_Support_Checking" xml:space="preserve"><value>この PC が対応しているか確認しています…</value></data>
   <data name="LeAudioSync_Support_Supported" xml:space="preserve"><value></value></data>
   <data name="LeAudioSync_Support_NoRadio" xml:space="preserve"><value>Bluetooth アダプターが見つかりません。</value></data>
@@ -934,7 +942,7 @@
   <data name="LeAudio_Guide.Content" xml:space="preserve"><value>ガイドと仕組みを読む</value></data>
   <data name="LeAudio_HelpRequirements.Text" xml:space="preserve"><value>Windows 11 24H2 以降と、LE Audio に対応した Bluetooth アダプターおよびドライバー（Intel の「Smart Sound Technology for Bluetooth LE Audio」など）が必要です。[設定] → [Bluetooth とデバイス] → [デバイス] で「利用可能な場合は LE Audio を使用する」をオンにすることをお勧めします。</value></data>
   <data name="LeAudio_HelpSwitch.Text" xml:space="preserve"><value>このイヤホンは Windows の「デバイスの追加」に LE デバイスとして表示されないため、そこからのペアリングはクラシック Bluetooth になります。EncoDeck はイヤホンの LE アドレスに直接ペアリングし、Windows が関連するクラシックのペアリング情報を生成します。LE Audio 接続中、EncoDeck はこのクラシック ペアリングの制御チャネル（RFCOMM）でイヤホンを制御し、クラシック リンクも維持します。クラシック リンクが切れると、イヤホンは LE リンクも切断するためです。もう片方のイヤホンのアドレスは、1 つ目のイヤホンのアドバタイズから読み取ります。イヤホン本体の設定は一切変更しません。</value></data>
-  <data name="LeAudio_HelpLimits.Text" xml:space="preserve"><value>切り替え後、もう片方のイヤホンは Bluetooth 設定に同じ名前で別項目として表示されます。LE Audio 接続中も EncoDeck は GATT でイヤホンを制御するため、ノイズコントロールやバッテリーなどの機能は引き続き使用できます。既知の問題: 再生開始時に、片方のイヤホンがもう片方より約 7.5 ms 遅れ、音が片側に寄ることがあります。すべての音声を数秒間停止してから再生し直すと揃います。</value></data>
+  <data name="LeAudio_HelpLimits.Text" xml:space="preserve"><value>切り替え後、もう片方のイヤホンは Bluetooth 設定に同じ名前で別に表示されます。Enco X4 では、EncoDeck を接続したままにすると、LC3 再生中もノイズコントロールを変更できます。再生開始時に片方の音が約 7.5 ms 遅れることがあります。音が片側に寄る場合は、すべての音声を数秒間停止してから再生し直してください。</value></data>
   <data name="LeAudio_HelpRestore.Text" xml:space="preserve"><value>LE Audio のペアリング後は、「クラシック Bluetooth を使う」と「LC3 を使う」でいつでも切り替えられ、ペアリングは削除されません。切り替えでは Windows の Bluetooth オーディオ サービスを再起動するため、初回だけ許可が必要です。「LE Audio のペアリングを削除」はこの PC 上のイヤホンのペアリングを削除します。削除後、イヤホンをペアリングモードにして、Windows の Bluetooth 設定の「デバイスの追加」から手動でペアリングしてください。EncoDeck はクラシック Bluetooth のペアリングを自動では行いません。</value></data>
   <data name="Honor_Anc_Cozy" xml:space="preserve"><value>快適</value></data>
   <data name="Honor_Anc_General" xml:space="preserve"><value>標準</value></data>

@@ -67,6 +67,7 @@
 #define QOS_MAX_SDU 0x10
 #define QOS_RETRANSMISSIONS 0x12
 #define QOS_MAX_LATENCY 0x14
+#define QOS_PRESENTATION_DELAY 0x18
 
 // The Intel sync schedule (7.5 ms frames): verified on Intel 8087:0033 offload to give three subevents per CIS event and
 // FT 7 (transport latency about 50 ms).
@@ -110,15 +111,19 @@ typedef void *(*GetPreferredFn)(void *self, void *result, void *pacs, void *ascs
 typedef void *(*FindQosFn)(void *self, void *result);
 typedef void (*ContextChangedFn)(void *self, uint32_t direction, const uint32_t *context);
 
+typedef void (*ConfigQosFn)(void *self, const void *params);
+
 static void *HookGetPreferred(void *self, void *result, void *pacs, void *ascs, uint32_t location);
 static void *HookFindQos(void *self, void *result);
 static void HookContextChanged(void *self, uint32_t direction, const uint32_t *context);
+static void HookConfigQos(void *self, const void *params);
 
 // In the injector's order (LeAudioHookTargets.Functions): Hook0, Hook1, Hook2.
 static Hook g_hooks[] = {
     {"LC3ClientCodec::GetPreferredConfigurationFromCapabilities", (void *)HookGetPreferred, 0, {0}, 0, NULL, NULL},
     {"LC3ClientCodec::FindQosSettings", (void *)HookFindQos, 0, {0}, 0, NULL, NULL},
     {"CapAcceptorSetEndpointImpl::StreamingAudioContextChanged", (void *)HookContextChanged, 0, {0}, 0, NULL, NULL},
+    {"AscsDeviceServiceImpl::ConfigQos", (void *)HookConfigQos, 0, {0}, 0, NULL, NULL},
 };
 #define HOOK_COUNT (sizeof g_hooks / sizeof g_hooks[0])
 #define REQUIRED_HOOK_COUNT 2
@@ -150,6 +155,7 @@ typedef struct
     void *codec;
     ULONGLONG at;
     BOOL target;
+    uint32_t location; // BluetoothAudioLocation of the last earbud seen on this codec (1 = left, 2 = right)
 } CodecDevices;
 static CodecDevices g_codecs[TRACKED_CODECS];
 static SRWLOCK g_codecLock = SRWLOCK_INIT;
@@ -285,6 +291,7 @@ static BOOL NoteCodecDevice(void *codec, void *ascs, uint32_t location)
         slot->target = FALSE;
     }
     slot->target = slot->target || target;
+    slot->location = location;
     slot->at = now;
     ReleaseSRWLockExclusive(&g_codecLock);
     // Only the last two bytes of the address go to the log.
@@ -304,6 +311,18 @@ static BOOL IsCodecForSyncTarget(void *codec)
         if (g_codecs[i].codec == codec && now - g_codecs[i].at <= CODEC_TARGET_WINDOW_MS) target = g_codecs[i].target;
     ReleaseSRWLockShared(&g_codecLock);
     return target;
+}
+
+// BluetoothAudioLocation of the last earbud this codec object was prepared for (0 when unknown).
+static uint32_t CodecLocation(void *codec)
+{
+    uint32_t location = 0;
+    ULONGLONG now = GetTickCount64();
+    AcquireSRWLockShared(&g_codecLock);
+    for (int i = 0; i < TRACKED_CODECS; i++)
+        if (g_codecs[i].codec == codec && now - g_codecs[i].at <= CODEC_TARGET_WINDOW_MS) location = g_codecs[i].location;
+    ReleaseSRWLockShared(&g_codecLock);
+    return location;
 }
 
 // Keep the Enco X4 48_4 sync profile on the high-reliability transport even when Windows requests Game QoS.
@@ -395,7 +414,7 @@ static void RecordLink(uint32_t interval, unsigned maxSdu, unsigned latency, uns
     ReleaseSRWLockExclusive(&g_logLock);
 }
 
-static void RewriteQos(uint8_t *result, BOOL syncTarget)
+static void RewriteQos(uint8_t *result, BOOL syncTarget, uint32_t location)
 {
     if (!result) return;
     uint8_t *begin = *(uint8_t **)(result + 0x00);
@@ -406,7 +425,14 @@ static void RewriteQos(uint8_t *result, BOOL syncTarget)
     Choice choice = ReadChoice();
     BOOL tenMsSync = UseTenMsSync(choice, syncTarget);
     if (tenMsSync) choice.mode = MODE_HIGH_RELIABILITY;
-    for (uint8_t *e = begin; e < end; e += QOS_ELEMENT_SIZE)
+    // Experimental left/right timing trim: the controller pairs the two LC3 lanes by queue position, so one earbud can
+    // play one ISO interval late. BAP carries a presentation delay per ASE; shortening the late lane's delay by one
+    // frame makes it play earlier by exactly that frame. 0 = off. AseIndex selects vector element 0 or 1.
+    DWORD delayTrimUs = ReadConfig(L"PresentationDelayTrimUs");
+    DWORD delayLocation = ReadConfig(L"PresentationDelayLocation");
+    BOOL delayLog = ReadConfig(L"PresentationDelayLog") != 0;
+    int element = 0;
+    for (uint8_t *e = begin; e < end; e += QOS_ELEMENT_SIZE, element++)
     {
         uint32_t *interval = (uint32_t *)(e + QOS_SDU_INTERVAL);
         uint16_t *maxSdu = (uint16_t *)(e + QOS_MAX_SDU);
@@ -414,6 +440,21 @@ static void RewriteQos(uint8_t *result, BOOL syncTarget)
         uint16_t *latency = (uint16_t *)(e + QOS_MAX_LATENCY);
         // Only Windows' own LC3 48 kHz presets are touched (and recorded).
         if (!IsStandardPreset(*interval, *maxSdu)) continue;
+        uint32_t *presentation = (uint32_t *)(e + QOS_PRESENTATION_DELAY);
+        if (delayLog)
+            Log("qos delay: element %d ASE %u location 0x%x interval %u presentation %u us", element, e[0], location, *interval,
+                *presentation);
+        if (delayTrimUs != 0 && delayLocation != 0 && location == delayLocation)
+        {
+            uint32_t oldDelay = *presentation;
+            uint32_t newDelay = oldDelay > delayTrimUs ? oldDelay - delayTrimUs : 0;
+            if (newDelay != oldDelay)
+            {
+                *presentation = newDelay;
+                Log("qos delay: element %d ASE %u location 0x%x trimmed %u -> %u us (by %u)", element, e[0], location,
+                    oldDelay, newDelay, delayTrimUs);
+            }
+        }
         uint32_t oldInterval = *interval;
         unsigned oldSdu = *maxSdu, oldLatency = *latency, oldRetransmissions = *retransmissions;
         if (choice.preset)
@@ -521,9 +562,15 @@ static BOOL WINAPI HookDeviceIoControl(HANDLE device, DWORD code, LPVOID input, 
             else if (length == 3 && type == LTV_OCTETS_PER_FRAME) octets = p[i + 2] | p[i + 3] << 8;
             i += 1 + length;
         }
-        Log("iso setup: qpc=%lld..%lld connection=0x%x location=0x%x path=%u frameUs=%u octets=%u %s error=%lu",
+        // Full codec-configuration LTV blob, so the packing/framing fields the controller sees can be audited.
+        char ltv[3 * 96 + 1];
+        size_t ltvLength = 0;
+        ltv[0] = 0;
+        for (DWORD i = 16; i < inputSize && i < 16u + 96u && ltvLength + 3 < sizeof ltv; i++)
+            ltvLength += (size_t)_snprintf(ltv + ltvLength, sizeof ltv - ltvLength, "%02x", p[i]);
+        Log("iso setup: qpc=%lld..%lld connection=0x%x location=0x%x path=%u frameUs=%u octets=%u %s error=%lu ltv=%s",
             (long long)start.QuadPart, (long long)end.QuadPart, connection, location, p[5], duration, octets,
-            ok ? "completed" : error == ERROR_IO_PENDING ? "pending" : "failed", ok ? 0ul : (unsigned long)error);
+            ok ? "completed" : error == ERROR_IO_PENDING ? "pending" : "failed", ok ? 0ul : (unsigned long)error, ltv);
     }
     SetLastError(error);
     return ok;
@@ -557,8 +604,28 @@ static void *HookGetPreferred(void *self, void *result, void *pacs, void *ascs, 
 static void *HookFindQos(void *self, void *result)
 {
     void *returned = ((FindQosFn)(void *)g_hooks[1].trampoline)(self, result);
-    RewriteQos((uint8_t *)result, IsCodecForSyncTarget(self));
+    RewriteQos((uint8_t *)result, IsCodecForSyncTarget(self), CodecLocation(self));
     return returned;
+}
+
+// Research: logs the per-ASE QoS Windows is about to write to ASCS, so a presentation delay rewritten in
+// FindQosSettings can be followed to the Config QoS request without playing any sound.
+static void HookConfigQos(void *self, const void *params)
+{
+    const uint8_t *vector = (const uint8_t *)params;
+    if (vector && IsReadWrite(vector, 24))
+    {
+        const uint8_t *begin = *(const uint8_t **)vector;
+        const uint8_t *end = *(const uint8_t **)(vector + 8);
+        if (begin && end > begin && (end - begin) % QOS_ELEMENT_SIZE == 0 && end - begin <= 8 * QOS_ELEMENT_SIZE &&
+            IsReadWrite(begin, (size_t)(end - begin)))
+        {
+            for (const uint8_t *e = begin; e < end; e += QOS_ELEMENT_SIZE)
+                Log("config qos: ASE %u interval %u presentation %u us", e[0], *(const uint32_t *)(e + QOS_SDU_INTERVAL),
+                    *(const uint32_t *)(e + QOS_PRESENTATION_DELAY));
+        }
+    }
+    ((ConfigQosFn)(void *)g_hooks[3].trampoline)(self, params);
 }
 
 // BAP context types (Bluetooth Assigned Numbers 6.12.3).

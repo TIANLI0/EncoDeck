@@ -61,13 +61,25 @@ public sealed class OppoDeviceProfile(OppoModelDefinition definition) : IControl
 
     public IDeviceController CreateController(IDuplexByteChannel channel, ControllerContext context)
     {
-        var session = new OppoSession(channel, context.Loggers.CreateLogger<OppoSession>(), context.Time, context.Trace);
-        session.Start();
-        return new OppoDeviceController(session, this, context.Identity, context.Store, context.AllowExperimental, context.Loggers.CreateLogger<OppoDeviceController>(), context.Time)
+        OppoSession StartSession(IDuplexByteChannel transport)
+        {
+            var session = new OppoSession(transport, context.Loggers.CreateLogger<OppoSession>(), context.Time, context.Trace);
+            session.Start();
+            return session;
+        }
+
+        return new OppoDeviceController(StartSession(channel), this, context.Identity, context.Store, context.AllowExperimental, context.Loggers.CreateLogger<OppoDeviceController>(), context.Time)
         {
             OwnsSession = true,
             KeepAliveInterval = channel.KeepAliveInterval,
             IsLeAudioTransport = channel.IsLeAudioTransport,
+            OpenPrimaryGattSession = !channel.IsLeAudioTransport && context.OpenPrimaryGatt is { } open
+                ? async ct =>
+                {
+                    var result = await open(ct).ConfigureAwait(false);
+                    return result.Channel is { } gatt ? StartSession(gatt) : null;
+                }
+                : null,
         };
     }
 

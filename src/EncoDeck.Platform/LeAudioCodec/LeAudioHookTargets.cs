@@ -34,6 +34,7 @@ public static partial class LeAudioHookTargets
         "Microsoft::Bluetooth::Profiles::Bap::UnicastClient::LC3ClientCodec::GetPreferredConfigurationFromCapabilities",
         "Microsoft::Bluetooth::Profiles::Bap::UnicastClient::LC3ClientCodec::FindQosSettings",
         "Microsoft::Bluetooth::Profiles::Cap::Initiator::Details::CapAcceptorSetEndpointImpl::StreamingAudioContextChanged",
+        "Microsoft::Bluetooth::Profiles::Bap::UnicastClient::Details::AscsDeviceServiceImpl::ConfigQos",
     ];
     internal const int RequiredFunctionCount = 2;
     // This callback's private ABI is verified only for the implementation that reads a DWORD from its third argument.
@@ -177,7 +178,7 @@ public static partial class LeAudioHookTargets
             for (int i = 0; i < Functions.Length; i++)
             {
                 if (rvas[i] is { } rva && pe.GetSectionData(rva) is { Length: >= MaxPrologue } block
-                    && (i < RequiredFunctionCount || IsKnownContextCallback(block))
+                    && (i < RequiredFunctionCount || (i == 2 && IsKnownContextCallback(block)) || i >= 3)
                     && block.GetContent(0, MaxPrologue).ToArray() is { } code && PrologueLength(code) is { } length)
                     targets.Add(new LeAudioHookTarget(Functions[i], rva, code[..length]));
                 else if (i < RequiredFunctionCount)

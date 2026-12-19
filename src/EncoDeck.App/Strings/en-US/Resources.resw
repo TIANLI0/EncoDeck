@@ -57,6 +57,7 @@
   <data name="Error_Timeout" xml:space="preserve"><value>The earbuds did not respond. Nothing was changed.</value></data>
   <data name="Error_Transport" xml:space="preserve"><value>The control connection failed. Please try again.</value></data>
   <data name="Error_Rejected" xml:space="preserve"><value>The earbuds rejected this setting.</value></data>
+  <data name="Error_LeAudioNoiseRejected" xml:space="preserve"><value>The earbuds declined the noise control change. Keep EncoDeck connected and finish any fit or hearing test before trying again.</value></data>
   <data name="Error_Unsupported" xml:space="preserve"><value>These earbuds do not support this feature.</value></data>
   <data name="Error_NotConnected" xml:space="preserve"><value>The earbuds' control channel is not connected.</value></data>
   <data name="Error_LeAudioOnClassic" xml:space="preserve"><value>The LE Audio control channel is not ready. Retry shortly, or put the earbuds in the case and take them out again. EncoDeck will not try Classic Bluetooth control, to avoid interrupting LC3 audio.</value></data>
@@ -210,6 +211,7 @@
   <data name="Hotkey_Clear.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove hotkey</value></data>
   <data name="Settings_Theme.Header" xml:space="preserve"><value>Theme</value></data>
   <data name="Settings_ModelRotation.Header" xml:space="preserve"><value>Auto-rotate the model on Home</value></data>
+  <data name="Settings_ModelRotation.Description" xml:space="preserve"><value>Turn off automatic rotation to drag pre-rendered models and view them from different angles.</value></data>
   <data name="Settings_ModelRotationOn.Content" xml:space="preserve"><value>On</value></data>
   <data name="Settings_ModelRotationOff.Content" xml:space="preserve"><value>Off</value></data>
   <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>The earbuds have not reported independent spatial audio. In Windows sound settings, select your headphones and choose Windows Sonic for Headphones under Spatial sound.</value></data>
@@ -379,6 +381,7 @@
   <data name="Home_Spatial.Text" xml:space="preserve"><value>Spatial audio</value></data>
   <data name="Home_GameMode.Header" xml:space="preserve"><value>Game mode</value></data>
   <data name="Home_Model_Name" xml:space="preserve"><value>3D model of the earbuds; drag or use the arrow keys to rotate</value></data>
+  <data name="Home_Model_Automatic" xml:space="preserve"><value>Automatically rotating earbud model</value></data>
   <data name="Home_GenericModel_Message" xml:space="preserve"><value>These earbuds (product ID {0}) are not in the model list, so only battery and firmware information is shown.</value></data>
   <data name="Error_CycleAtLeastOne" xml:space="preserve"><value>Select at least 1 item</value></data>
   <data name="Gesture_CycleTitle" xml:space="preserve"><value>Noise control modes for {0}</value></data>
@@ -815,7 +818,6 @@
   <data name="Connection_WaitingForLeAudio" xml:space="preserve"><value>Waiting for LC3 · hold the case button to reconnect</value></data>
   <data name="LeAudio_Title.Text" xml:space="preserve"><value>LE Audio (LC3) connection (experimental)</value></data>
   <data name="LeAudio_Summary.Text" xml:space="preserve"><value>Lets Windows connect these earbuds over LE Audio with the LC3 codec instead of Classic Bluetooth A2DP. Your PC's Bluetooth must support LE Audio.</value></data>
-  <data name="LeAudio_NoiseNote.Text" xml:space="preserve"><value>Once on LE Audio, the Enco X4 does not accept noise control changes from the PC. Change it on the earbuds instead.</value></data>
   <data name="LeAudio_Switch" xml:space="preserve"><value>Switch to LE Audio</value></data>
   <data name="LeAudio_Restore" xml:space="preserve"><value>Remove LE Audio pairing</value></data>
   <data name="LeAudio_StatusLe" xml:space="preserve"><value>Both earbuds have LE bonds; Windows manages the actual audio connection.</value></data>
@@ -834,6 +836,12 @@
   <data name="LeAudioSync_CheckPrompt" xml:space="preserve"><value>Playing the test (identical clicks in both ears). Do they sound in the middle of your head?</value></data>
   <data name="LeAudioSync_Centered" xml:space="preserve"><value>In the middle</value></data>
   <data name="LeAudioSync_Offset" xml:space="preserve"><value>Off to one side or doubled</value></data>
+  <data name="LeAudioSync_MaskTitle.Text" xml:space="preserve"><value>Intel LE Audio repair bits (experimental)</value></data>
+  <data name="LeAudioSync_MaskApply.Content" xml:space="preserve"><value>Apply repair bits</value></data>
+  <data name="LeAudioSync_MaskRestore.Content" xml:space="preserve"><value>Restore original</value></data>
+  <data name="LeAudioSync_MaskApplied" xml:space="preserve"><value>The controller feature mask is now {0}.</value></data>
+  <data name="LeAudioSync_MaskFailed" xml:space="preserve"><value>Could not change the Intel feature mask: {0}</value></data>
+  <data name="LeAudioSync_MaskDenied" xml:space="preserve"><value>The administrator prompt was declined; nothing was changed.</value></data>
   <data name="LeAudioSync_Support_Checking" xml:space="preserve"><value>Checking whether this PC is supported…</value></data>
   <data name="LeAudioSync_Support_Supported" xml:space="preserve"><value></value></data>
   <data name="LeAudioSync_Support_NoRadio" xml:space="preserve"><value>No Bluetooth adapter found.</value></data>
@@ -934,7 +942,7 @@ Afterwards Windows lists two entries with the same name (one is the other earbud
   <data name="LeAudio_Guide.Content" xml:space="preserve"><value>Read the guide and how it works</value></data>
   <data name="LeAudio_HelpRequirements.Text" xml:space="preserve"><value>Requires Windows 11 24H2 or later and a Bluetooth adapter and driver with LE Audio support (for example Intel "Smart Sound Technology for Bluetooth LE Audio"). Turning on "Use LE Audio when available" in Settings → Bluetooth &amp; devices → Devices is recommended.</value></data>
   <data name="LeAudio_HelpSwitch.Text" xml:space="preserve"><value>These earbuds do not appear as an LE device in Windows' "Add device", so pairing there uses Classic Bluetooth. EncoDeck pairs their LE address directly, and Windows generates an associated Classic pairing record. Over LE Audio, EncoDeck controls the earbuds through that Classic pairing's control channel (RFCOMM), which also keeps the Classic link up: the earbuds drop their LE links when the Classic link ends. The other earbud's address is read from the first earbud's advertisement. No setting on the earbuds is changed.</value></data>
-  <data name="LeAudio_HelpLimits.Text" xml:space="preserve"><value>Afterwards the other earbud is listed separately in Bluetooth settings under the same name. Over LE Audio, EncoDeck controls the earbuds over GATT, so noise control, battery and the other features keep working. Known issue: when playback starts, one earbud is occasionally about 7.5 ms behind the other, pulling the sound to one side; stop all audio for a few seconds and play again to realign.</value></data>
+  <data name="LeAudio_HelpLimits.Text" xml:space="preserve"><value>The other earbud appears separately in Bluetooth settings under the same name. Keep EncoDeck connected to change noise control on the Enco X4 during LC3 playback. Occasionally one earbud starts about 7.5 ms behind the other. If the sound shifts to one side, stop all audio for a few seconds and resume playback.</value></data>
   <data name="LeAudio_HelpRestore.Text" xml:space="preserve"><value>Once paired for LE Audio, "Use Classic Bluetooth" and "Use LC3" switch at any time without removing any pairing. Switching restarts Windows' Bluetooth audio service, which needs one authorization the first time. "Remove LE Audio pairing" removes this PC's earbud pairings; after cleanup, put the earbuds in pairing mode and manually pair them using Add device in Windows Bluetooth settings. EncoDeck does not pair them over Classic Bluetooth automatically.</value></data>
   <data name="Honor_Anc_Cozy" xml:space="preserve"><value>Comfortable</value></data>
   <data name="Honor_Anc_General" xml:space="preserve"><value>Moderate</value></data>

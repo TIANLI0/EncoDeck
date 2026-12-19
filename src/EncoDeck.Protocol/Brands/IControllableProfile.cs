@@ -23,6 +23,9 @@ public sealed record ControllerContext(
 
     /// <summary>Unattended initial read. A shared device may defer discovery when it reports multipoint.</summary>
     public bool BackgroundRead { get; init; }
+
+    /// <summary>Optional, short-lived control channel to this device's primary LE identity alongside RFCOMM.</summary>
+    public Func<CancellationToken, Task<ChannelOpenResult>>? OpenPrimaryGatt { get; init; }
 }
 
 /// <summary>

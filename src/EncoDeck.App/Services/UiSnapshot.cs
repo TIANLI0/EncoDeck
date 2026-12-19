@@ -89,6 +89,19 @@ internal static class UiSnapshot
             {
                 main.Navigate(page);
                 await Task.Delay(900);
+                if (page == "Home" && modelFile is not null && main.Content is FrameworkElement root)
+                {
+                    // Verify that the animated surface blends with both navigation backgrounds.
+                    var original = root.RequestedTheme;
+                    foreach (var theme in new[] { ElementTheme.Light, ElementTheme.Dark })
+                    {
+                        root.RequestedTheme = theme;
+                        await Task.Delay(450);
+                        await CaptureAsync(main, Path.Combine(outDir, $"Home-Model-{theme}.png"));
+                    }
+                    root.RequestedTheme = original;
+                    await Task.Delay(300);
+                }
                 foreach (var view in Descendants(main.Content).OfType<Controls.DeviceModelView>()) errors.Add($"model {page}: {view.DiagnosticState}");
                 foreach (var sw in Descendants(main.Content).OfType<ToggleSwitch>())
                 {

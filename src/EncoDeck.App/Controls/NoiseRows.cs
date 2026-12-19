@@ -197,7 +197,7 @@ internal sealed class NoiseRows
             manualRefreshed = true;
         }
 
-        _levels.Interactive = _subModes.Interactive = _manualLevels.Interactive = vm.CanSetNoise;
+        _levels.Interactive = _subModes.Interactive = _manualLevels.Interactive = vm.IsNoiseAvailable;
         Transition([(_levels, levels is not null, levelsRefreshed), (_subModes, vm.ShowNoiseSubModes, subModesRefreshed),
             (_manualLevels, vm.ShowNoiseManualLevels, manualRefreshed)]);
     }

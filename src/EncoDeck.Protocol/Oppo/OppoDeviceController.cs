@@ -389,19 +389,7 @@ public sealed partial class OppoDeviceController : IDeviceController
         }
 
         var request = new OppoRequest(OppoCommand.SetNoiseControl, [0x01, 0x01, .. MaskBytes(setIndex)], SequenceMode.FixedSet);
-        return await ExecuteConfirmedAsync(
-            PendingKeys.NoiseControl,
-            state => state with { NoiseControl = Observed.From(target, _time.GetUtcNow(), StateSource.Optimistic) },
-            request,
-            async ct =>
-            {
-                var readBack = await _session.RequestAsync(NoiseQuery, CommandTimeout, ct).ConfigureAwait(false);
-                if (readBack.Response is not { } frame) return (false, readBack.Status);
-                var actual = ApplyNoise(frame, StateSource.CommandConfirmation);
-                bool matches = actual is not null && actual.Mode == target.Mode && (target.LevelId is null || actual.LevelId == target.LevelId);
-                return (matches, RequestStatus.Success);
-            },
-            cancellationToken).ConfigureAwait(false);
+        return await SetNoiseModeAsync(target, request, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Oppo exposes no per-band write command, so band editing stays unavailable.</summary>
@@ -470,7 +458,8 @@ public sealed partial class OppoDeviceController : IDeviceController
         OppoRequest request,
         Func<CancellationToken, Task<(bool Matches, RequestStatus Status)>> readBack,
         CancellationToken cancellationToken,
-        IReadOnlyList<TimeSpan>? settleDelays = null)
+        IReadOnlyList<TimeSpan>? settleDelays = null,
+        Func<CancellationToken, Task<RequestResult>>? send = null)
     {
         if (_remoteCapabilities is { } caps && !caps.Allows(request.Command))
         {
@@ -489,12 +478,24 @@ public sealed partial class OppoDeviceController : IDeviceController
         CommandResult result;
         try
         {
-            var response = await _session.RequestAsync(request, CommandTimeout, cancellationToken).ConfigureAwait(false);
+            var response = await (send is null
+                ? _session.RequestAsync(request, CommandTimeout, cancellationToken)
+                : send(cancellationToken)).ConfigureAwait(false);
             if (response.Response is { } ack)
             {
-                if (!OppoParsers.TryParseAck(ack, request.Command, out byte status) || status != OppoParsers.StatusOk)
+                if (!OppoParsers.TryParseAck(ack, request.Command, out byte status))
                 {
-                    result = OppoParsers.TryParseAck(ack, request.Command, out byte parsed) ? MapAckStatus(parsed) : new CommandResult(CommandStatus.Rejected, "Malformed acknowledgement.");
+                    result = new CommandResult(CommandStatus.Rejected, "Malformed acknowledgement.");
+                }
+                else if (status == 0x01 && name == PendingKeys.NoiseControl && Model.PreferGattNoiseOnLeAudio && _store.Current.IsLeAudio)
+                {
+                    // X4 can refuse a mode change temporarily. Refresh the actual mode, never repeat the SET.
+                    await readBack(cancellationToken).ConfigureAwait(false);
+                    result = new CommandResult(CommandStatus.Rejected, LeAudioNoiseRejectedDetail);
+                }
+                else if (status != OppoParsers.StatusOk)
+                {
+                    result = MapAckStatus(status);
                 }
                 else
                 {
@@ -513,11 +514,13 @@ public sealed partial class OppoDeviceController : IDeviceController
                         : matches ? CommandResult.Ok : new CommandResult(CommandStatus.Rejected, "Device acknowledged but reports a different value.");
                 }
             }
-            else if (response.Status == RequestStatus.Timeout)
+            else if (response.Status == RequestStatus.Timeout
+                || (send is not null && response.Status is (RequestStatus.Closed or RequestStatus.TransportError)
+                    && _session.IsOpen && !cancellationToken.IsCancellationRequested))
             {
                 // The write may still have been applied: trust a read-back if one succeeds.
                 var (matches, readStatus) = await readBack(cancellationToken).ConfigureAwait(false);
-                result = readStatus == RequestStatus.Success && matches ? CommandResult.Ok : ToCommandResult(RequestStatus.Timeout, name);
+                result = readStatus == RequestStatus.Success && matches ? CommandResult.Ok : ToCommandResult(response.Status, name);
             }
             else
             {

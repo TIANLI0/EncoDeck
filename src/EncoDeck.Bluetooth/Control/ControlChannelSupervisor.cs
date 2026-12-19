@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using EncoDeck.Bluetooth.Gatt;
+using EncoDeck.Bluetooth.LeAudio;
 using EncoDeck.Core.Commands;
 using EncoDeck.Core.Connection;
 using EncoDeck.Core.Devices;
@@ -562,6 +564,8 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
             {
                 ReuseDiscoveredCapabilities = reuseCapabilities,
                 BackgroundRead = backgroundRead,
+                // The same RFCOMM session can outlive a Classic → LC3 switch. Check the live link on demand.
+                OpenPrimaryGatt = keepOnTransportChange ? OpenPrimaryGattAsync : null,
             });
             var closed = controller.Closed;
             controller.CaseLidOpened += (_, _) => CaseLidOpened?.Invoke(this, EventArgs.Empty);
@@ -646,6 +650,19 @@ public sealed class ControlChannelSupervisor : IAsyncDisposable
             if (controller is not null) await controller.DisposeAsync().ConfigureAwait(false);
             else await open.Channel.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    private Task<ChannelOpenResult> OpenPrimaryGattAsync(CancellationToken ct)
+    {
+        ulong address = _identity.Address.Value;
+        // Abort the whole operation during a handover, including any fallback to RFCOMM.
+        if (_held || !_link.IsConnected || !_link.IsLeAudio || _link.IsViaBridge
+            || LeAudioLink.IsPairingChanging(address) || LeAudioLink.IsPairingOperationRunning(address))
+            throw new OperationCanceledException("The Bluetooth connection is changing.");
+        if (_link.LeAudioLinks is not { PrimaryBonded: true, PrimaryConnected: true })
+            return Task.FromResult(ChannelOpenResult.Failed(ChannelOpenStatus.DeviceUnreachable, "No active primary LE Audio link."));
+
+        return OppoGattByteChannel.OpenAsync(address, ct, includeSecondary: false);
     }
 
     /// <summary>

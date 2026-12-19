@@ -18,6 +18,8 @@ internal sealed class FakeByteChannel : IDuplexByteChannel
 
     public string Description => "fake";
 
+    public bool IsLeAudioTransport { get; set; }
+
     /// <summary>Called for every written frame; return frames to "receive" in response (or null).</summary>
     public Func<OppoFrame, IEnumerable<OppoFrame>?>? Responder { get; set; }
 

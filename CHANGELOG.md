@@ -4,6 +4,20 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [Unreleased]
+
+### 新增
+
+- **OPPO Enco X4** 在 LE Audio（LC3）播放时可从首页、快捷面板、托盘和快捷键切换降噪。EncoDeck 会回读耳机的实际模式，无需切回传统蓝牙。
+- 实验室 LE Audio 左右声道卡片新增“写入修复位 / 恢复原值”：读取 Intel 控制器的 LE 特性掩码（DDC `0x0126`），补上驱动初始化本应置位的 `0xC0` 两位并读回确认；原值保存在 `%ProgramData%\EncoDeck\LeAudioSync`，可随时恢复。用于验证 Intel 控制器在 LE Audio 建流时左右耳错一帧的问题；写入需要管理员权限，控制器重启后掩码会重置，当前版本需要重新写入。
+
+---
+
+### Added
+
+- **OPPO Enco X4** noise control is available during LE Audio (LC3) playback from Home, the quick panel, the tray menu and global hotkeys. EncoDeck checks the resulting mode with the earbuds while keeping LE Audio active.
+- Labs LE Audio left/right card: "Apply repair bits" / "Restore original" reads the Intel controller's LE feature mask (DDC `0x0126`), sets the `0xC0` bits the driver normally writes at start-up, and reads the mask back; the original is saved under `%ProgramData%\EncoDeck\LeAudioSync` so it can be restored. Intended to test and mitigate the one-frame left/right offset on Intel LE Audio links; writing needs administrator rights, the mask resets when the controller restarts, so it must be reapplied for now.
+
 ## [1.19.1-beta.5] - 2026-12-16 · 首页动画、连接弹窗与耳机控制 / Home animation, connection popups and headset controls
 
 ### 改进与修复
