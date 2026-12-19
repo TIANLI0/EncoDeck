@@ -4,19 +4,33 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
-## [Unreleased]
+## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
 
 ### 新增
 
-- **OPPO Enco X4** 在 LE Audio（LC3）播放时可从首页、快捷面板、托盘和快捷键切换降噪。EncoDeck 会回读耳机的实际模式，无需切回传统蓝牙。
-- 实验室 LE Audio 左右声道卡片新增“写入修复位 / 恢复原值”：读取 Intel 控制器的 LE 特性掩码（DDC `0x0126`），补上驱动初始化本应置位的 `0xC0` 两位并读回确认；原值保存在 `%ProgramData%\EncoDeck\LeAudioSync`，可随时恢复。用于验证 Intel 控制器在 LE Audio 建流时左右耳错一帧的问题；写入需要管理员权限，控制器重启后掩码会重置，当前版本需要重新写入。
+- OPPO Enco X4 在 LE Audio（LC3）播放期间可从首页、快捷面板、托盘或快捷键切换降噪。EncoDeck 会回读实际档位，耳机拒绝时会提示。
+- 实验室新增 Intel LE Audio 左右耳同步实验。可手动写入控制器特性位或恢复原值，需管理员授权。控制器重启后可能重置，改善效果仍待验证。
+
+### 改进与修复
+
+- 首页模型自动旋转更流畅。关闭自动旋转后可拖动或用方向键查看不同角度（[#29](https://github.com/TIANLI0/EncoDeck/issues/29)）。
+- 改善耳机已连接时启动应用的弹窗显示，以及华为、OPPO 动画加载。HUAWEI FreeBuds Pro 3 可在音效页重新检测空间音频（[#25](https://github.com/TIANLI0/EncoDeck/issues/25)）。
+- 小米 / Redmi 双连时优先让手机 App 控制耳机。需要电脑控制时，点「读取耳机设置」（[#26](https://github.com/TIANLI0/EncoDeck/issues/26)）。
+- 改善 realme Buds Air 5 和 Sony WH-CH720N 已连接却无法读取电量或切换降噪的问题（[#27](https://github.com/TIANLI0/EncoDeck/issues/27)、[#28](https://github.com/TIANLI0/EncoDeck/issues/28)）。
 
 ---
 
 ### Added
 
-- **OPPO Enco X4** noise control is available during LE Audio (LC3) playback from Home, the quick panel, the tray menu and global hotkeys. EncoDeck checks the resulting mode with the earbuds while keeping LE Audio active.
-- Labs LE Audio left/right card: "Apply repair bits" / "Restore original" reads the Intel controller's LE feature mask (DDC `0x0126`), sets the `0xC0` bits the driver normally writes at start-up, and reads the mask back; the original is saved under `%ProgramData%\EncoDeck\LeAudioSync` so it can be restored. Intended to test and mitigate the one-frame left/right offset on Intel LE Audio links; writing needs administrator rights, the mask resets when the controller restarts, so it must be reapplied for now.
+- Change noise control on OPPO Enco X4 during LC3 playback from Home, the quick panel, the tray or hotkeys. EncoDeck reads the mode back and reports rejected changes.
+- An optional Intel LE Audio sync experiment in Labs lets you apply or restore controller feature bits with admin approval. A controller restart may reset them. The effect on left/right sync remains unverified.
+
+### Improvements and fixes
+
+- Models rotate more smoothly on Home. Turn off auto-rotation to drag them or use the arrow keys.
+- Connection popups now work more reliably at startup and while Huawei or OPPO animations load. Retry spatial audio detection for FreeBuds Pro 3 on the Sound page.
+- With multipoint on, Xiaomi and Redmi earbuds give the phone app priority. Select “Read settings” to use PC controls.
+- Improved access to battery levels and noise controls on realme Buds Air 5 and Sony WH-CH720N.
 
 ## [1.19.1-beta.5] - 2026-12-16 · 首页动画、连接弹窗与耳机控制 / Home animation, connection popups and headset controls
 
