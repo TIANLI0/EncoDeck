@@ -4,6 +4,18 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [Unreleased]
+
+### 新增
+
+- 支持 **ROSE Ceramics MK2**（弱水时砂，经典蓝牙私有 RFCOMM 通道）：读取左/右耳与充电仓电量和固件版本，控制噪声模式（关闭、降噪深/中/轻、抗风噪、通透）、3 项预设音效（HIFI、POP、ROCK）和游戏模式；每项写入均经独立回读确认，失败时自动回滚。
+
+---
+
+### Added
+
+- Added support for **ROSE Ceramics MK2** over its private Classic RFCOMM service: left/right/case battery levels, firmware version, noise control (Off, ANC Deep/Moderate/Low, Anti-wind, Transparency), three EQ presets (HIFI, POP, ROCK), and Gaming Mode, with independent read-back confirmation and rollback on failure.
+
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
 
 ### 新增

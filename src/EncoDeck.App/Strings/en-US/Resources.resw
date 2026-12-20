@@ -1273,4 +1273,7 @@ Afterwards Windows lists two entries with the same name (one is the other earbud
   <data name="Bridge_SetupNotFound" xml:space="preserve"><value>No BlueCaster installer for this PC was found in the project's official releases.</value></data>
   <data name="Bridge_SetupFailed" xml:space="preserve"><value>The BlueCaster installer did not finish (exit code {0}).</value></data>
   <data name="Devices_StatusViaBridge" xml:space="preserve"><value>Connected through BlueCaster</value></data>
+  <data name="Rose_Eq_Hifi" xml:space="preserve"><value>HIFI</value></data>
+  <data name="Rose_Eq_Pop" xml:space="preserve"><value>POP</value></data>
+  <data name="Rose_Eq_Rock" xml:space="preserve"><value>ROCK</value></data>
 </root>

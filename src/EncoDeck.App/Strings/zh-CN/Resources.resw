@@ -1273,4 +1273,7 @@
   <data name="Bridge_SetupNotFound" xml:space="preserve"><value>没有在 BlueCaster 官方 Release 中找到适用于这台电脑的安装程序。</value></data>
   <data name="Bridge_SetupFailed" xml:space="preserve"><value>BlueCaster 安装程序没有完成（退出代码 {0}）。</value></data>
   <data name="Devices_StatusViaBridge" xml:space="preserve"><value>已通过 BlueCaster 连接</value></data>
+  <data name="Rose_Eq_Hifi" xml:space="preserve"><value>HIFI</value></data>
+  <data name="Rose_Eq_Pop" xml:space="preserve"><value>POP</value></data>
+  <data name="Rose_Eq_Rock" xml:space="preserve"><value>ROCK</value></data>
 </root>
