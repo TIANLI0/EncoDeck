@@ -4,6 +4,18 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [Unreleased]
+
+### 新增
+
+- 支持 **QCY Crossky C50S**（伴生 BLE GATT `0xA001` 通道）：读取左/右耳与充电仓电量和固件版本（仓外充电仓值为 `0` 时自动隐藏），控制游戏模式、空间音效（关 / 开）和 3 档提示音音量（较小 / 中等 / 较大）；所有写入均经独立回读 `0x1002` 确认，失败时自动回滚。
+
+---
+
+### Added
+
+- Added support for **QCY Crossky C50S** over its companion BLE GATT `0xA001` service: left/right/case battery levels (case hidden when reported as `0` outside the case), firmware version, Gaming Mode, Spatial Audio (Off / On), and three-step prompt volume (Low / Medium / High), with independent `0x1002` read-back confirmation and rollback on failure.
+
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
 
 ### 新增
