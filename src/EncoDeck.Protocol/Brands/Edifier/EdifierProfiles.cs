@@ -47,6 +47,12 @@ public static partial class EdifierProfiles
                 EdifierFeatures.Noise | EdifierFeatures.SoundEffect | EdifierFeatures.SceneMode,
                 Evidence: "W830NB: devicePEQ capture (BES v2, XOR payloads, sound effect), issue #18 recordings (noise slot 0x1B with ambient level, scene mode) and beta.3 hardware confirmation of scene switching",
                 Prompts: EdifierPrompts.W830)),
+        // Free Pro (firmware 3.0.0): Edifier Connect 8.4.39 on the private RFCOMM service, not standard SPP.
+        new EdifierProfile("edifier-182", "漫步者・花再 Free Pro", "freepro", isGeneric: false,
+            spec: new EdifierSpec(EdifierFraming.FreeProV1, StateBattery: false, EdifierAnc.V1,
+                EdifierFeatures.Noise | EdifierFeatures.GameMode | EdifierFeatures.SoundEffect,
+                Evidence: "花再 Free Pro 3.0.0: Edifier Connect capture and Windows hardware verification (D8, single battery, ANC/ambient, four presets, game mode).",
+                RequireBrand: true)),
         .. CreateTwsProfiles(),
         new EdifierProfile("edifier", "EDIFIER headphones", "edifier", isGeneric: true),
     ];
@@ -78,6 +84,9 @@ internal enum EdifierFraming
 
     /// <summary>Try v2 with a read-only state query, fall back to v1; XOR detected from the answer.</summary>
     Negotiate,
+
+    /// <summary>Free Pro: v1 after a D8 exchange, no BES fallback.</summary>
+    FreeProV1,
 }
 
 /// <summary>Noise-control dialect: how <c>0xCC</c> / <c>0xC1</c> payloads are laid out.</summary>
@@ -141,7 +150,7 @@ internal sealed record EdifierPrompts(TimeSpan Noise, TimeSpan SoundEffect, Time
 
 /// <summary>What a model is known to speak, and with what evidence.</summary>
 /// <param name="Experimental">Features without reply samples: offered after read-back only while experimental features are on.</param>
-/// <param name="RequireBrand">Only match names carrying "EDIFIER" / "漫步者" (the bare model name is used by other brands).</param>
+/// <param name="RequireBrand">Require an EDIFIER or 花再 prefix and an exact model match to avoid name collisions.</param>
 /// <param name="Prompts">Voice prompts after a change, during which the headset ignores writes; null where none were observed.</param>
 internal sealed record EdifierSpec(
     EdifierFraming Framing,
@@ -155,7 +164,7 @@ internal sealed record EdifierSpec(
     EdifierPrompts? Prompts = null)
 {
     /// <summary>Noise control that is offered before any read-back (v1 headphones, as before).</summary>
-    public bool StaticNoise => Anc == EdifierAnc.V1 && !StateBattery;
+    public bool StaticNoise => Framing == EdifierFraming.V1 && Anc == EdifierAnc.V1 && !StateBattery;
 
     public static EdifierSpec Headphones(EdifierFeatures features, string evidence, IReadOnlyList<string>? aliases = null, EdifierAnc noise = EdifierAnc.V1) =>
         new(EdifierFraming.V1, StateBattery: false, noise, features, Evidence: evidence, Aliases: aliases);
@@ -301,7 +310,7 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
         // Max 2.0 from being swallowed by the shorter model (or claiming unrelated Atom devices).
         if (IsTws) return withoutBrand.Replace("loli", "lolli", StringComparison.Ordinal) == _nameKey ? 100 : 0;
         if (withoutBrand == _nameKey || Spec.Aliases?.Contains(withoutBrand) == true) return 100;
-        return name.Contains(_nameKey, StringComparison.Ordinal) ? 90 : 0;
+        return !Spec.RequireBrand && name.Contains(_nameKey, StringComparison.Ordinal) ? 90 : 0;
     }
 
     public IDeviceController CreateController(IDuplexByteChannel channel, ControllerContext context) =>
@@ -355,12 +364,14 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
     private IReadOnlyList<NoiseControlOption> BuildNoiseOptions()
     {
         if (Spec.Anc == EdifierAnc.None || (!NoiseConfirmed && !(Spec.StaticNoise && !IsTws))) return [];
-        var options = new List<NoiseControlOption>
-        {
-            Option(NoiseControlMode.Off, null, "Off", "NoiseMode_Off"),
+        var options = new List<NoiseControlOption>();
+        // Free Pro exposes only ANC and ambient; 06 in its report does not establish level control.
+        if (Spec.Framing != EdifierFraming.FreeProV1)
+            options.Add(Option(NoiseControlMode.Off, null, "Off", "NoiseMode_Off"));
+        options.AddRange([
             Option(NoiseControlMode.NoiseCancellation, null, "Noise cancelling", "NoiseMode_NoiseCancellation"),
             Option(NoiseControlMode.Transparency, null, "Transparency", "NoiseMode_Transparency"),
-        };
+        ]);
         switch (Spec.Anc)
         {
             case EdifierAnc.V1 when Confirmed.HasFlag(EdifierFeatures.AmbientLevel):

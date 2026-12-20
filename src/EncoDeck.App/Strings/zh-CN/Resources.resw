@@ -540,6 +540,9 @@
   <data name="Edifier_Eq_Pop" xml:space="preserve"><value>流行</value></data>
   <data name="Edifier_Eq_Classical" xml:space="preserve"><value>古典</value></data>
   <data name="Edifier_Eq_Rock" xml:space="preserve"><value>摇滚</value></data>
+  <data name="Edifier_Ambient" xml:space="preserve"><value>环境声</value></data>
+  <data name="Edifier_GameOff" xml:space="preserve"><value>游戏关</value></data>
+  <data name="Edifier_GameOn" xml:space="preserve"><value>游戏开</value></data>
   <data name="Edifier_ButtonCycle" xml:space="preserve"><value>按键循环切换的模式</value></data>
   <data name="Edifier_AncBroadband" xml:space="preserve"><value>宽频</value></data>
   <data name="Edifier_Scene" xml:space="preserve"><value>场景模式</value></data>

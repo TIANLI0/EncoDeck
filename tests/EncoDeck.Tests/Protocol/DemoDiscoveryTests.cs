@@ -63,6 +63,15 @@ public sealed class DemoDiscoveryTests
     }
 
     [Fact]
+    public void FreeProPreviewOffersTheThreeConfirmedControlGroups()
+    {
+        var profile = After("漫步者•花再 Free Pro");
+        Assert.Equal(new[] { NoiseControlMode.NoiseCancellation, NoiseControlMode.Transparency }, profile.NoiseControlOptions.Select(o => o.Mode));
+        Assert.Equal(4, profile.EqualizerPresets.Count);
+        Assert.Equal(DeviceToggle.GamingMode, Assert.Single(((IControllableProfile)profile).Toggles));
+    }
+
+    [Fact]
     public void OtherBrandsAreUnchanged()
     {
         var profile = BuiltInProfiles.Create().Single(p => p.ModelId == "edifier-w820nb");

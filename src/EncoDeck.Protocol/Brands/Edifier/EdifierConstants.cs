@@ -32,6 +32,9 @@ public static class EdifierConstants
     /// <summary>Checksum seed: sum = 8217 + every byte before the checksum (big-endian, 2 bytes).</summary>
     public const ushort ChecksumSeed = 8217;
 
+    /// <summary>Free Pro opens its private RFCOMM session with an empty v1 D8 request.</summary>
+    internal const byte FreeProHandshake = 0xD8;
+
     /// <summary>Battery query; the response echoes the command with payload[0] = percent.</summary>
     public const byte QueryBattery = 0xD0;
 

@@ -4,6 +4,30 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [Unreleased]
+
+### 新增
+
+- 支持漫步者・花再 Free Pro（固件 3.0.0）的私有 RFCOMM 控制：单电量、降噪 / 环境声、四种预设音效和游戏模式。
+- 为 Free Pro 提供可选的三页首页控制面板；产品图由 EncoAPI 运行时下载，未将厂商图片或手机 App 素材打入仓库。
+
+### 改进与修复
+
+- Free Pro 只在握手、完整状态回读和本机控制素材均可用时启用专属界面，否则回退通用控制页。
+- 补充漫步者协议取证、能力门控、写后回读和失败回滚测试。
+
+---
+
+### Added
+
+- Support EDIFIER・花再 Free Pro firmware 3.0.0 over its private RFCOMM control service: single battery, noise control, four EQ presets and game mode.
+- Add an optional three-page Free Pro Home control panel; product artwork remains an EncoAPI runtime download and no vendor or phone-app artwork is bundled.
+
+### Improvements and fixes
+
+- Enable the Free Pro panel only after the handshake, complete state read-back and local control resources are available; otherwise retain the generic controls.
+- Add Edifier protocol evidence, capability-gating, write/read-back and failed-write rollback coverage.
+
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
 
 ### 新增
