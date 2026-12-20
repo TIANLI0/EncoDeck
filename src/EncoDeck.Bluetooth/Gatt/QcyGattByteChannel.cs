@@ -33,8 +33,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
     private readonly GattWriteOption _writeOption;
     private readonly Channel<byte[]> _incoming = Channel.CreateUnbounded<byte[]>();
     private readonly List<byte> _tx = [];
-    private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly CancellationTokenSource _lifetime = new();
+    private readonly GattChannelLifecycle _lifecycle;
     private byte[]? _pending;
     private int _offset;
     private int _disposed;
@@ -48,6 +47,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
         _state = state;
         _firmware = firmware;
         _battery = battery;
+        _lifecycle = new GattChannelLifecycle(ReleaseResources);
         _writeOption = write.CharacteristicProperties.HasFlag(GattCharacteristicProperties.Write)
             ? GattWriteOption.WriteWithResponse
             : GattWriteOption.WriteWithoutResponse;
@@ -400,8 +400,9 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
         var gate = new object();
         var watcher = new BluetoothLEAdvertisementWatcher { ScanningMode = BluetoothLEScanningMode.Active };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var grace = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token, grace.Token);
         deadline.CancelAfter(ScanWindow);
-        using var grace = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
         bool graceStarted = false;
         void Received(BluetoothLEAdvertisementWatcher sender, BluetoothLEAdvertisementReceivedEventArgs args)
         {
@@ -413,7 +414,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
                 if (!string.IsNullOrEmpty(args.Advertisement.LocalName)) entry.Name = args.Advertisement.LocalName;
                 foreach (var uuid in args.Advertisement.ServiceUuids) entry.Services.Add(uuid);
                 seen[key] = entry;
-                if (!graceStarted && CompanionNameMatches(classicName ?? "", entry.Name))
+                if (!graceStarted && !deadline.IsCancellationRequested && CompanionNameMatches(classicName ?? "", entry.Name))
                 {
                     graceStarted = true;
                     startGrace = true;
@@ -421,6 +422,14 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
             }
             if (startGrace)
             {
+                try
+                {
+                    // The first match replaces the initial discovery deadline with the full grace window.
+                    deadline.CancelAfter(Timeout.InfiniteTimeSpan);
+                }
+                catch (ObjectDisposedException)
+                {
+                }
                 try
                 {
                     if (!grace.IsCancellationRequested) grace.CancelAfter(ScanGrace);
@@ -436,7 +445,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
             watcher.Start();
             try
             {
-                await Task.Delay(Timeout.InfiniteTimeSpan, grace.Token).ConfigureAwait(false);
+                await Task.Delay(Timeout.InfiniteTimeSpan, wait.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
@@ -480,7 +489,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
         if (Volatile.Read(ref _disposed) != 0) return;
         var value = args.CharacteristicValue;
         if (value.Length == 0 || value.Length > byte.MaxValue) return;
-        byte kind = sender.Uuid == StateCharacteristicId ? QcyFrameCodec.StateKind
+        byte kind = sender.Uuid == StateCharacteristicId ? QcyFrameCodec.StateNotifyKind
             : sender.Uuid == BatteryCharacteristicId ? QcyFrameCodec.BatteryKind
             : (byte)0;
         if (kind == 0) return;
@@ -513,11 +522,12 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         if (data.IsEmpty) return;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        var token = linked.Token;
-        await _gate.WaitAsync(token).ConfigureAwait(false);
+        if (!await _lifecycle.EnterAsync(cancellationToken).ConfigureAwait(false))
+            throw new IOException("QCY GATT channel is closing.");
         try
         {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifecycle.LifetimeToken);
+            var token = linked.Token;
             for (int i = 0; i < data.Length; i++) _tx.Add(data.Span[i]);
             var operations = ParseTxFrames(_tx.ToArray(), out int consumed, out bool hadInvalidBytes);
             if (hadInvalidBytes)
@@ -548,7 +558,7 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
         }
         finally
         {
-            _gate.Release();
+            await _lifecycle.ExitAsync().ConfigureAwait(false);
         }
     }
 
@@ -573,46 +583,29 @@ internal sealed class QcyGattByteChannel : IDuplexByteChannel
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        _lifetime.Cancel();
         _incoming.Writer.TryComplete();
         _state.ValueChanged -= OnValueChanged;
         _battery.ValueChanged -= OnValueChanged;
         _device.ConnectionStatusChanged -= OnConnectionStatusChanged;
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         var unsubscribe = Task.WhenAll(
-            UnsubscribeAsync(_state, timeout.Token),
-            UnsubscribeAsync(_battery, timeout.Token));
-        bool acquired = false;
-        try
-        {
-            acquired = await _gate.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-        await unsubscribe.ConfigureAwait(false);
-        try
-        {
-            try { _service.Dispose(); }
-            finally { _device.Dispose(); }
-        }
-        finally
-        {
-            if (acquired)
-            {
-                _gate.Release();
-                _gate.Dispose();
-                _lifetime.Dispose();
-            }
-        }
+            UnsubscribeAsync(_state),
+            UnsubscribeAsync(_battery));
+        await _lifecycle.DisposeAsync(TimeSpan.FromSeconds(2), unsubscribe).ConfigureAwait(false);
     }
 
-    private static async Task UnsubscribeAsync(GattCharacteristic characteristic, CancellationToken cancellationToken)
+    private void ReleaseResources()
+    {
+        try { _service.Dispose(); }
+        finally { _device.Dispose(); }
+    }
+
+    private static async Task UnsubscribeAsync(GattCharacteristic characteristic)
     {
         try
         {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             await characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.None)
-                .AsTask(cancellationToken).ConfigureAwait(false);
+                .AsTask(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception)
         {

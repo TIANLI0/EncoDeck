@@ -42,15 +42,17 @@ internal sealed class QcyDeviceController : RequestReplyController
 
     protected override void HandlePacket(BrandPacket packet)
     {
-        // The awaiting query applies its own response; this path is only for unsolicited reports.
-        if (packet.Command == Volatile.Read(ref _awaitingKind)) return;
+        // Explicit state reads (0x03) are consumed by RequestReplyController; only unsolicited
+        // notifications update the store here. A battery push during the battery query is dropped
+        // because that query applies its own response as QueryResponse.
+        if (packet.Command == QcyFrameCodec.BatteryKind && packet.Command == Volatile.Read(ref _awaitingKind)) return;
         switch (packet.Command)
         {
             case QcyFrameCodec.BatteryKind when QcyFrameCodec.ParseBattery(packet.Payload) is { } levels:
                 ApplyBattery(levels, StateSource.DeviceNotification);
                 break;
-            case QcyFrameCodec.StateKind when QcyFrameCodec.ParseState(packet.Payload) is { } fields:
-                ApplyState(ParseKnownState(fields), StateSource.DeviceNotification);
+            case QcyFrameCodec.StateNotifyKind when QcyFrameCodec.ParseState(packet.Payload) is { } fields:
+                ApplyState(ParseKnownState(fields), StateSource.DeviceNotification, skipPending: true);
                 break;
         }
     }
@@ -102,24 +104,28 @@ internal sealed class QcyDeviceController : RequestReplyController
         });
     }
 
-    private static DeviceState ApplyStateTo(DeviceState state, QcyStateValues values, StateSource source, DateTimeOffset now)
+    private static DeviceState ApplyStateTo(DeviceState state, QcyStateValues values, StateSource source, DateTimeOffset now, bool skipPending = false)
     {
         var next = state;
-        if (values.GamingOn is { } gaming)
+        if (values.GamingOn is { } gaming && !(skipPending && state.IsPending(PendingKeys.Toggle(DeviceToggle.GamingMode))))
             next = next with { Toggles = next.Toggles.SetItem(DeviceToggle.GamingMode, Observed.From(gaming, now, source)) };
-        if (values.SpatialMode is { } spatial)
+        if (values.SpatialMode is { } spatial && !(skipPending && state.IsPending(PendingKeys.Spatial)))
             next = next with { Spatial = Observed.From(spatial, now, source) };
-        if (values.PromptVolume is { } prompt)
+        if (values.PromptVolume is { } prompt && !(skipPending && state.IsPending(PendingKeys.Option(PromptVolumeOptionId))))
             next = next with { Options = next.Options.SetItem(PromptVolumeOptionId, Observed.From(PromptVolumeOption(prompt), now, source)) };
         return next;
     }
 
-    private void ApplyState(QcyStateValues values, StateSource source)
+    private void ApplyState(QcyStateValues values, StateSource source, bool skipPending = false)
     {
         // A state report with only unknown or invalid tags changes nothing in the store.
         if (!values.HasAny) return;
         var now = Now;
-        Store.TryUpdate(DeviceId, s => ApplyStateTo(s, values, source, now) with { LastUpdateSource = source });
+        Store.TryUpdate(DeviceId, s =>
+        {
+            var next = ApplyStateTo(s, values, source, now, skipPending);
+            return ReferenceEquals(next, s) ? s : next with { LastUpdateSource = source };
+        });
     }
 
     protected override async Task<bool> StartSessionAsync(CancellationToken cancellationToken)
@@ -233,7 +239,7 @@ internal sealed class QcyDeviceController : RequestReplyController
         const int maxReadAttempts = 5;
         for (int attempt = 0; attempt < maxReadAttempts; attempt++)
         {
-            if (attempt > 0) await Task.Delay(150, ct).ConfigureAwait(false);
+            if (attempt > 0) await Task.Delay(TimeSpan.FromMilliseconds(150), Context.Time, ct).ConfigureAwait(false);
             var reply = await QueryAsync(QcyFrameCodec.EncodeReadState(), QcyFrameCodec.StateKind, ct).ConfigureAwait(false);
             if (Closed.IsCompleted || Store.Current.Device?.DeviceId != DeviceId) return CommandResult.NotConnected;
             if (reply is null) return TimedOut;

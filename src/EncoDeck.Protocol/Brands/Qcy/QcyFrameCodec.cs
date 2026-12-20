@@ -3,7 +3,7 @@ using EncoDeck.Core.State;
 
 namespace EncoDeck.Protocol.Brands.Qcy;
 
-/// <summary>One decoded RX micro-frame: a kind (1 firmware, 2 battery, 3 state) and its raw payload.</summary>
+/// <summary>One decoded RX micro-frame: a kind (1 firmware, 2 battery, 3 state read, 0x13 state notification) and its raw payload.</summary>
 public readonly record struct QcyFrame(byte Kind, byte[] Payload);
 
 /// <summary>Battery percentages parsed from a <c>0x0008</c> report; null means the slot reported 0.</summary>
@@ -12,7 +12,8 @@ public sealed record QcyBatteryLevels(int? Left, int? Right, int? Case);
 /// <summary>
 /// Micro-framing shared between the QCY GATT channel and controller: <c>[kind:1][len:1][payload:len]</c>.
 /// TX kind 1/2/3 read firmware/battery/state and kind 4 writes a command; RX kinds 1/2/3 carry the raw
-/// bytes of characteristics <c>0x0007</c>, <c>0x0008</c> and <c>0x1002</c>.
+/// bytes of characteristics <c>0x0007</c>, <c>0x0008</c> and an explicit <c>0x1002</c> read, and RX kind
+/// 0x13 carries an unsolicited <c>0x1002</c> notification.
 /// </summary>
 public sealed class QcyFrameCodec
 {
@@ -20,6 +21,7 @@ public sealed class QcyFrameCodec
     public const byte BatteryKind = 0x02;
     public const byte StateKind = 0x03;
     public const byte WriteKind = 0x04;
+    public const byte StateNotifyKind = 0x13;
 
     public const byte GamingModeTag = 0x09;
     public const byte PromptVolumeTag = 0x1D;
@@ -53,13 +55,13 @@ public sealed class QcyFrameCodec
             byte kind = _pending[offset];
             int length = _pending[offset + 1];
             int total = 2 + length;
-            if (kind is FirmwareKind or BatteryKind or StateKind)
+            if (kind is FirmwareKind or BatteryKind or StateKind or StateNotifyKind)
             {
                 bool validLength = kind switch
                 {
                     FirmwareKind => length == 6,
                     BatteryKind => length == 3,
-                    StateKind => length is >= 2 and <= 250,
+                    StateKind or StateNotifyKind => length is >= 2 and <= 250,
                     _ => false,
                 };
                 if (!validLength)

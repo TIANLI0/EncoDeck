@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Text;
 using EncoDeck.Core.Capabilities;
 using EncoDeck.Core.Commands;
 using EncoDeck.Core.Devices;
@@ -102,7 +103,7 @@ public sealed class QcyCrosskyC50sProfile : IControllableProfile
         Normalize(identity.Name) == "qcycrosskyc50s" ? 100 : 0;
 
     internal static string Normalize(string? value) =>
-        new((value ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+        new((value ?? "").Normalize(NormalizationForm.FormKC).ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
     public IDeviceController CreateController(IDuplexByteChannel channel, ControllerContext context) =>
         new QcyDeviceController(channel, context, this);

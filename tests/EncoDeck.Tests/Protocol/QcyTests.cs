@@ -8,6 +8,7 @@ using EncoDeck.Core.Commands;
 using EncoDeck.Core.Devices;
 using EncoDeck.Core.Privacy;
 using EncoDeck.Core.Profiles;
+using EncoDeck.Core.Resources;
 using EncoDeck.Core.State;
 using EncoDeck.Protocol.Brands;
 using EncoDeck.Protocol.Brands.Qcy;
@@ -23,13 +24,14 @@ public class QcyTests
     private static readonly byte[] RealState = Convert.FromHexString(
         "FF1F10010208030E0E100901021404FFFF00001F0205001D020A102301022D0100");
 
-    private static (QcyDeviceController Controller, DeviceStateStore Store) Create(FakeQcyDevice device, string name = "QCY Crossky C50S")
+    private static (QcyDeviceController Controller, DeviceStateStore Store) Create(
+        FakeQcyDevice device, string name = "QCY Crossky C50S", TimeProvider? time = null)
     {
         var identity = new DeviceIdentity("dev-qcy", name, new BluetoothAddress(0x1001));
         var profile = BuiltInProfiles.Create().OfType<QcyCrosskyC50sProfile>().Single();
         var store = new DeviceStateStore();
         store.Reset(DeviceState.Empty with { Device = identity, Profile = profile, Connection = DeviceConnectionState.ControlConnecting });
-        var context = new ControllerContext(identity, store, () => false, NullLoggerFactory.Instance, TimeProvider.System);
+        var context = new ControllerContext(identity, store, () => false, NullLoggerFactory.Instance, time ?? TimeProvider.System);
         return ((QcyDeviceController)profile.CreateController(device, context), store);
     }
 
@@ -39,11 +41,27 @@ public class QcyTests
         Assert.True(condition());
     }
 
+    private static int StateReadCount(FakeQcyDevice device) =>
+        device.Received.Count(r => r.Kind == QcyFrameCodec.StateKind && r.Payload.Length == 0);
+
+    private static async Task<CommandResult> CompleteWithVirtualTimeAsync(Task<CommandResult> command, QcyTimeProvider time)
+    {
+        for (int i = 0; i < 16 && !command.IsCompleted; i++)
+        {
+            await WaitUntilAsync(() => command.IsCompleted || time.HasTimerDueWithin(TimeSpan.FromMilliseconds(150)));
+            if (command.IsCompleted) break;
+            time.Advance(TimeSpan.FromMilliseconds(150));
+        }
+        return await command.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+    }
+
     [Theory]
     [InlineData("QCY Crossky C50S")]
     [InlineData("qcy crossky c50s")]
     [InlineData("QCY-Crossky_C50S")]
     [InlineData("qcycrosskyc50s")]
+    [InlineData("ＱＣＹ　Ｃｒｏｓｓｋｙ　Ｃ５０Ｓ")]
+    [InlineData("ｑｃｙ　ｃｒｏｓｓｋｙ　ｃ５０ｓ")]
     public void Profile_MatchesTheExactVerifiedName(string name)
     {
         var profile = BuiltInProfiles.Create().OfType<QcyCrosskyC50sProfile>().Single();
@@ -54,13 +72,41 @@ public class QcyTests
     [InlineData("Crossky C50S")]
     [InlineData("C50S")]
     [InlineData("QCY Crossky C50")]
+    [InlineData("C50S Pro")]
+    [InlineData("C50S-APP")]
     [InlineData("QCY Crossky C50S Pro")]
+    [InlineData("QCY Crossky C50S-APP")]
     [InlineData("QCY ArcBuds Lite")]
     [InlineData("")]
     public void Profile_RejectsOtherModels(string name)
     {
         var profile = BuiltInProfiles.Create().OfType<QcyCrosskyC50sProfile>().Single();
         Assert.Equal(0, profile.MatchScore(new DeviceIdentity("d", name, new BluetoothAddress(0x1001))));
+    }
+
+    [Theory]
+    [InlineData("Ｃｒｏｓｓｋｙ　Ｃ５０Ｓ")]
+    [InlineData("ＱＣＹ　ＡｒｃＢｕｄｓ　Ｌｉｔｅ")]
+    [InlineData("ＱＣＹ　Ｃｒｏｓｓｋｙ　Ｃ５０")]
+    [InlineData("Ｃ５０Ｓ　Ｐｒｏ")]
+    [InlineData("Ｃ５０Ｓ－ＡＰＰ")]
+    public void Profile_RejectsOtherModelsInFullWidth(string name)
+    {
+        var profile = BuiltInProfiles.Create().OfType<QcyCrosskyC50sProfile>().Single();
+        Assert.Equal(0, profile.MatchScore(new DeviceIdentity("d", name, new BluetoothAddress(0x1001))));
+    }
+
+    [Fact]
+    public void ResourceKey_QcyUsesCacheIdentityOnlyWithoutDownload()
+    {
+        foreach (uint? productId in new uint?[] { null, 0x123456 })
+        {
+            var key = new DeviceResourceKey("qcy-crossky-c50s", productId, 1, "QCY Crossky C50S", "QCY Crossky C50S");
+            Assert.False(key.UsesOplusId);
+            Assert.False(key.CanDownload);
+            Assert.StartsWith("qcy-", key.CacheIdentity, StringComparison.Ordinal);
+            Assert.True(key.CacheIdentity.Length > "qcy-".Length);
+        }
     }
 
     [Fact]
@@ -169,6 +215,21 @@ public class QcyTests
         Assert.Equal(2, coalesced.Count);
         Assert.Equal(QcyFrameCodec.BatteryKind, coalesced[0].Kind);
         Assert.Equal(QcyFrameCodec.FirmwareKind, coalesced[1].Kind);
+    }
+
+    [Fact]
+    public void Codec_DecodesStateNotifyKindSeparatelyAndRejectsMalformedFrames()
+    {
+        Assert.NotEqual(QcyFrameCodec.StateKind, QcyFrameCodec.StateNotifyKind);
+        byte[] notify = QcyFrameCodec.Frame(QcyFrameCodec.StateNotifyKind, RealState);
+        var frame = Assert.Single(new QcyFrameCodec().Feed(notify));
+        Assert.Equal(QcyFrameCodec.StateNotifyKind, frame.Kind);
+        Assert.Equal(RealState, frame.Payload);
+        Assert.Empty(new QcyFrameCodec().Feed([QcyFrameCodec.StateNotifyKind, 0x01, 0xFF]));
+
+        var txFrames = QcyGattByteChannel.ParseTxFrames([QcyFrameCodec.StateNotifyKind, 0x00], out _, out bool txInvalid);
+        Assert.Empty(txFrames);
+        Assert.True(txInvalid);
     }
 
     [Fact]
@@ -455,7 +516,7 @@ public class QcyTests
         Assert.Equal(100, store.Current.Battery.Right!.Value.Level);
 
         device.PushBattery(new byte[] { 0x65, 0x64, 0x00 });
-        device.PushState(new Dictionary<byte, byte[]> { [QcyFrameCodec.SpatialAudioTag] = new byte[] { 0x01 } });
+        device.PushStateNotification(new Dictionary<byte, byte[]> { [QcyFrameCodec.SpatialAudioTag] = new byte[] { 0x01 } });
         await WaitUntilAsync(() => store.Current.Spatial?.Value == SpatialAudioMode.Fixed);
         Assert.Equal(99, store.Current.Battery.Left!.Value.Level);
         Assert.Equal(100, store.Current.Battery.Right!.Value.Level);
@@ -726,7 +787,7 @@ public class QcyTests
         Assert.Equal(StateSource.DeviceNotification, store.Current.Battery.Left!.Source);
         Assert.Equal(StateSource.DeviceNotification, store.Current.Battery.Case!.Source);
 
-        device.PushState(new Dictionary<byte, byte[]>
+        device.PushStateNotification(new Dictionary<byte, byte[]>
         {
             [QcyFrameCodec.GamingModeTag] = new byte[] { 0x01 },
             [QcyFrameCodec.SpatialAudioTag] = new byte[] { 0x01 },
@@ -744,7 +805,7 @@ public class QcyTests
         var options = store.Current.Options;
         int changes = 0;
         store.StateChanged += (_, _) => Interlocked.Increment(ref changes);
-        device.PushState(new Dictionary<byte, byte[]> { [0x7E] = new byte[] { 0x01, 0x02, 0x03 } });
+        device.PushStateNotification(new Dictionary<byte, byte[]> { [0x7E] = new byte[] { 0x01, 0x02, 0x03 } });
         device.PushBattery(new byte[] { 0x51, 0x52, 0x4D });
         await WaitUntilAsync(() => Volatile.Read(ref changes) >= 1 && store.Current.Battery.Left?.Value.Level == 81);
         Assert.Equal(1, Volatile.Read(ref changes));
@@ -780,6 +841,216 @@ public class QcyTests
         Assert.Equal(6, secondStore.Current.Options[QcyDeviceController.PromptVolumeOptionId].Value.Value);
         Assert.Equal(3, second.Received.Count(r => r.Payload.Length == 0
             && r.Kind is QcyFrameCodec.FirmwareKind or QcyFrameCodec.BatteryKind or QcyFrameCodec.StateKind));
+    }
+
+    [Fact]
+    public async Task StateNotify_UpdatesIdleStoreAndSkipsPendingFields()
+    {
+        var time = new QcyTimeProvider(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var device = new FakeQcyDevice { IgnoreWrites = true };
+        var (controller, store) = Create(device, time: time);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+
+        device.PushStateNotification(new Dictionary<byte, byte[]>
+        {
+            [QcyFrameCodec.GamingModeTag] = new byte[] { 0x01 },
+            [QcyFrameCodec.SpatialAudioTag] = new byte[] { 0x01 },
+            [QcyFrameCodec.PromptVolumeTag] = new byte[] { 0x0C, 0x10 },
+        });
+        await WaitUntilAsync(() => store.Current.Toggles.TryGetValue(DeviceToggle.GamingMode, out var gaming) && gaming.Value
+            && store.Current.Spatial?.Value == SpatialAudioMode.Fixed
+            && store.Current.Options.TryGetValue(QcyDeviceController.PromptVolumeOptionId, out var option) && option.Value.Value == 12);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.Toggles[DeviceToggle.GamingMode]!.Source);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.Spatial!.Source);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.Options[QcyDeviceController.PromptVolumeOptionId].Source);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.LastUpdateSource);
+
+        int readsBefore = StateReadCount(device);
+        device.BeforeStateReadReply = () => device.PushStateNotification(new Dictionary<byte, byte[]>
+        {
+            [QcyFrameCodec.GamingModeTag] = new byte[] { 0x02 },
+            [QcyFrameCodec.SpatialAudioTag] = new byte[] { 0x00 },
+        });
+        var command = controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct);
+        await WaitUntilAsync(() => StateReadCount(device) == readsBefore + 1);
+        await WaitUntilAsync(() => time.HasTimerDueWithin(TimeSpan.FromMilliseconds(150)));
+
+        Assert.True(store.Current.Toggles[DeviceToggle.GamingMode]!.Value);
+        Assert.Equal(StateSource.Optimistic, store.Current.Toggles[DeviceToggle.GamingMode]!.Source);
+        Assert.Single(store.Current.PendingCommands);
+        Assert.Equal(SpatialAudioMode.Off, store.Current.Spatial!.Value);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.Spatial!.Source);
+
+        var result = await CompleteWithVirtualTimeAsync(command, time);
+        Assert.Equal(CommandStatus.Rejected, result.Status);
+        Assert.True(store.Current.Toggles[DeviceToggle.GamingMode]!.Value);
+        Assert.Equal(StateSource.DeviceNotification, store.Current.Toggles[DeviceToggle.GamingMode]!.Source);
+        Assert.Equal(SpatialAudioMode.Off, store.Current.Spatial!.Value);
+        Assert.Empty(store.Current.PendingCommands);
+    }
+
+    [Fact]
+    public async Task StateNotify_DoesNotCompleteConfirmWriteBeforeRealStateRead()
+    {
+        var time = new QcyTimeProvider(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var device = new FakeQcyDevice { StaleStateReadsRemaining = 1 };
+        var (controller, store) = Create(device, time: time);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        device.BeforeStateReadReply = () => device.PushStateNotification(new Dictionary<byte, byte[]>
+        {
+            [QcyFrameCodec.GamingModeTag] = new byte[] { 0x01 },
+        });
+        int readsBefore = StateReadCount(device);
+
+        var command = controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct);
+        await WaitUntilAsync(() => StateReadCount(device) == readsBefore + 1);
+        await WaitUntilAsync(() => time.HasTimerDueWithin(TimeSpan.FromMilliseconds(150)));
+        Assert.False(command.IsCompleted);
+        Assert.Equal(readsBefore + 1, StateReadCount(device));
+
+        time.Advance(TimeSpan.FromMilliseconds(150));
+        var result = await command.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.True(result.IsSuccess, result.Detail);
+        Assert.Equal(readsBefore + 2, StateReadCount(device));
+        Assert.True(store.Current.Toggles[DeviceToggle.GamingMode]!.Value);
+        Assert.Equal(StateSource.CommandConfirmation, store.Current.Toggles[DeviceToggle.GamingMode]!.Source);
+        Assert.Empty(store.Current.PendingCommands);
+    }
+
+    [Fact]
+    public async Task StateNotify_WithTargetValueStillRejectedWhenRealReadIsOld()
+    {
+        var time = new QcyTimeProvider(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var device = new FakeQcyDevice { IgnoreWrites = true };
+        var (controller, store) = Create(device, time: time);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        device.BeforeStateReadReply = () => device.PushStateNotification(new Dictionary<byte, byte[]>
+        {
+            [QcyFrameCodec.GamingModeTag] = new byte[] { 0x01 },
+        });
+        int readsBefore = StateReadCount(device);
+        var before = store.Current.Toggles[DeviceToggle.GamingMode]!;
+
+        var command = controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct);
+        var result = await CompleteWithVirtualTimeAsync(command, time);
+
+        Assert.Equal(CommandStatus.Rejected, result.Status);
+        Assert.Equal(readsBefore + 5, StateReadCount(device));
+        Assert.Empty(store.Current.PendingCommands);
+        Assert.Equal(before, store.Current.Toggles[DeviceToggle.GamingMode]!);
+        Assert.Equal(CommandStatus.Rejected, store.Current.LastError!.Status);
+    }
+
+    [Fact]
+    public async Task ConfirmWrite_RetryDelayUsesContextTime()
+    {
+        var time = new QcyTimeProvider(new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero));
+        var device = new FakeQcyDevice { StaleStateReadsRemaining = 1 };
+        var (controller, store) = Create(device, time: time);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        int readsBefore = StateReadCount(device);
+
+        var command = controller.SetOptionAsync(QcyDeviceController.PromptVolumeOptionId, 6, Ct);
+        await WaitUntilAsync(() => StateReadCount(device) == readsBefore + 1);
+        await WaitUntilAsync(() => time.HasTimerDueWithin(TimeSpan.FromMilliseconds(150)));
+        Assert.False(command.IsCompleted);
+
+        time.Advance(TimeSpan.FromMilliseconds(150));
+        var result = await command.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.True(result.IsSuccess, result.Detail);
+        Assert.Equal(readsBefore + 2, StateReadCount(device));
+        Assert.Equal(6, store.Current.Options[QcyDeviceController.PromptVolumeOptionId].Value.Value);
+        Assert.Equal(StateSource.CommandConfirmation, store.Current.Options[QcyDeviceController.PromptVolumeOptionId].Source);
+        Assert.Empty(store.Current.PendingCommands);
+    }
+
+    [Fact]
+    public async Task DisconnectDuringWriteReadBack_ReturnsNotConnectedAndRollsBack()
+    {
+        var device = new FakeQcyDevice();
+        var (controller, store) = Create(device);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        var before = store.Current.Toggles[DeviceToggle.GamingMode]!;
+        device.SilentState = true;
+        device.BeforeStateReadReply = () => device.Disconnect();
+
+        var result = await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct);
+
+        Assert.Equal(CommandStatus.NotConnected, result.Status);
+        Assert.Empty(store.Current.PendingCommands);
+        Assert.Equal(before, store.Current.Toggles[DeviceToggle.GamingMode]!);
+    }
+
+    [Fact]
+    public async Task CancellationDuringWriteReadBack_ReturnsCancelledAndRollsBack()
+    {
+        var device = new FakeQcyDevice();
+        var (controller, store) = Create(device);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        var before = store.Current.Spatial!;
+        device.SilentState = true;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        device.BeforeStateReadReply = () => cancel.Cancel();
+
+        var result = await controller.SetSpatialAudioAsync(SpatialAudioMode.Fixed, cancel.Token);
+
+        Assert.Equal(CommandStatus.Cancelled, result.Status);
+        Assert.Empty(store.Current.PendingCommands);
+        Assert.Equal(before, store.Current.Spatial);
+    }
+
+    [Fact]
+    public async Task DeviceSwitchDuringWriteReadBack_ReturnsNotConnectedWithoutTouchingNewDevice()
+    {
+        var device = new FakeQcyDevice();
+        var (controller, store) = Create(device);
+        await using var session = controller;
+        Assert.True(await controller.InitializeAsync(Ct));
+        var other = new DeviceIdentity("dev-other", "Other Buds", new BluetoothAddress(0x2002));
+        device.BeforeStateReadReply = () => store.Reset(DeviceState.Empty with { Device = other });
+
+        var result = await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct);
+
+        Assert.Equal(CommandStatus.NotConnected, result.Status);
+        Assert.Equal("dev-other", store.Current.Device?.DeviceId);
+        Assert.Empty(store.Current.PendingCommands);
+        Assert.Empty(store.Current.Toggles);
+    }
+
+    [Fact]
+    public async Task ChannelLifecycle_HandsOffCleanupWhenOperationOutlivesDisposeWait()
+    {
+        int released = 0;
+        var lifecycle = new GattChannelLifecycle(() => Interlocked.Increment(ref released));
+        Assert.True(await lifecycle.EnterAsync(Ct));
+        await lifecycle.DisposeAsync(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(0, Volatile.Read(ref released));
+        Assert.True(lifecycle.LifetimeToken.IsCancellationRequested);
+
+        await lifecycle.ExitAsync();
+        Assert.Equal(1, Volatile.Read(ref released));
+
+        await lifecycle.DisposeAsync(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, Volatile.Read(ref released));
+        Assert.False(await lifecycle.EnterAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ChannelLifecycle_ReleasesImmediatelyWhenGateIsFree()
+    {
+        int released = 0;
+        var lifecycle = new GattChannelLifecycle(() => Interlocked.Increment(ref released));
+        await lifecycle.DisposeAsync(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, Volatile.Read(ref released));
+        await lifecycle.DisposeAsync(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1, Volatile.Read(ref released));
+        Assert.False(await lifecycle.EnterAsync(Ct));
     }
 
     [Theory]
@@ -830,6 +1101,7 @@ internal sealed class FakeQcyDevice : IDuplexByteChannel
     public int StaleStateReadsRemaining { get; set; }
     private KeyValuePair<byte, byte[]>[]? _lastAppliedState;
     public Exception? WriteFailure { get; set; }
+    public Action? BeforeStateReadReply { get; set; }
 
     public byte[] Firmware { get; set; } = new byte[] { 0x02, 0x03, 0x04, 0x02, 0x03, 0x04 };
     public byte[] Battery { get; set; } = new byte[] { 0x64, 0x64, 0x00 };
@@ -854,6 +1126,11 @@ internal sealed class FakeQcyDevice : IDuplexByteChannel
 
     public void PushState(IEnumerable<KeyValuePair<byte, byte[]>> fields) =>
         ReceiveFrame(QcyFrameCodec.StateKind, BuildStatePayload(fields));
+
+    public void PushStateNotification(IEnumerable<KeyValuePair<byte, byte[]>> fields) =>
+        ReceiveFrame(QcyFrameCodec.StateNotifyKind, BuildStatePayload(fields));
+
+    public void Disconnect() => _incoming.Writer.TryComplete();
 
     private byte[] BuildStatePayload(IEnumerable<KeyValuePair<byte, byte[]>> fields)
     {
@@ -913,6 +1190,7 @@ internal sealed class FakeQcyDevice : IDuplexByteChannel
                     if (!Silent && !SilentBattery) ReceiveFrame(QcyFrameCodec.BatteryKind, Battery);
                     break;
                 case QcyFrameCodec.StateKind:
+                    BeforeStateReadReply?.Invoke();
                     if (!Silent && !SilentState)
                     {
                         KeyValuePair<byte, byte[]>[] state;
@@ -982,5 +1260,95 @@ internal sealed class FakeQcyDevice : IDuplexByteChannel
         _disposed.Cancel();
         _incoming.Writer.TryComplete();
         return ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Test clock whose timers fire only when <see cref="Advance"/> moves virtual time forward.</summary>
+internal sealed class QcyTimeProvider(DateTimeOffset start) : TimeProvider
+{
+    private readonly Lock _gate = new();
+    private readonly List<QcyTimer> _timers = [];
+    private DateTimeOffset _now = start;
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (_gate) return _now;
+    }
+
+    public bool HasTimerDueWithin(TimeSpan window)
+    {
+        lock (_gate)
+        {
+            var limit = _now + window;
+            return _timers.Any(t => t.Due is { } due && due > _now && due <= limit);
+        }
+    }
+
+    public void Advance(TimeSpan by)
+    {
+        List<(TimerCallback Callback, object? State)> due = [];
+        lock (_gate)
+        {
+            _now += by;
+            foreach (var timer in _timers.ToArray())
+            {
+                if (timer.Due is not { } dueAt || dueAt > _now) continue;
+                timer.Due = timer.Period is { } period ? _now + period : null;
+                due.Add((timer.Callback, timer.State));
+            }
+        }
+        foreach (var (callback, state) in due) callback(state);
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new QcyTimer(this, callback, state);
+        timer.Change(dueTime, period);
+        return timer;
+    }
+
+    private void Schedule(QcyTimer timer, TimeSpan dueTime, TimeSpan period)
+    {
+        lock (_gate)
+        {
+            if (timer.Disposed) return;
+            if (!_timers.Contains(timer)) _timers.Add(timer);
+            timer.Due = dueTime == Timeout.InfiniteTimeSpan ? null : _now + dueTime;
+            timer.Period = period == Timeout.InfiniteTimeSpan ? null : period;
+        }
+    }
+
+    private void Remove(QcyTimer timer)
+    {
+        lock (_gate)
+        {
+            timer.Disposed = true;
+            timer.Due = null;
+            _timers.Remove(timer);
+        }
+    }
+
+    private sealed class QcyTimer(QcyTimeProvider owner, TimerCallback callback, object? state) : ITimer
+    {
+        public TimerCallback Callback { get; } = callback;
+        public object? State { get; } = state;
+        public DateTimeOffset? Due { get; set; }
+        public TimeSpan? Period { get; set; }
+        public bool Disposed { get; set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            if (Disposed) return false;
+            owner.Schedule(this, dueTime, period);
+            return true;
+        }
+
+        public void Dispose() => owner.Remove(this);
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
     }
 }
