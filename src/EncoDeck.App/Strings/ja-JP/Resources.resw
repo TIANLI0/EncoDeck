@@ -456,6 +456,7 @@
   <data name="Settings_SponsorTitle.Text" xml:space="preserve"><value>開発者を支援</value></data>
   <data name="Settings_SponsorAlipay.Text" xml:space="preserve"><value>Alipay</value></data>
   <data name="Settings_SponsorWeChat.Text" xml:space="preserve"><value>WeChat Pay</value></data>
+  <data name="Settings_SponsorFourthwall.Content" xml:space="preserve"><value>Fourthwall · PayPal またはカード</value></data>
   <data name="Home_DeviceThisPc" xml:space="preserve"><value>この PC</value></data>
   <data name="Home_DeviceBusy" xml:space="preserve"><value>処理中…</value></data>
   <data name="Home_DeviceConnected" xml:space="preserve"><value>接続済み · タップで切断</value></data>

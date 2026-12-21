@@ -16,7 +16,8 @@
   <a href="https://github.com/TIANLI0/EncoDeck/releases/latest">下载安装包</a> ·
   <a href="README_EN.md">English</a> ·
   <a href="docs/COMPATIBILITY.md">设备兼容性</a> ·
-  <a href="docs/DEVELOPMENT.md">开发文档</a>
+  <a href="docs/DEVELOPMENT.md">开发文档</a> ·
+  <a href="https://tianli-shop.fourthwall.com/">♥ 赞助开发者</a>
 </p>
 
 > 🍎 **Mac 用户**推荐使用 [HeyBuds](https://github.com/abaichuan1017/HeyBuds)。

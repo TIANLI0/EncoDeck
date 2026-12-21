@@ -4,6 +4,18 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [Unreleased]
+
+### 新增
+
+- 在「关于」页的赞助弹窗中，可以通过 Fourthwall 使用 PayPal 或银行卡赞助开发者。支付宝和微信收款码继续保留。
+
+---
+
+### Added
+
+- You can now use PayPal or a card through Fourthwall in the Sponsor menu on the About page. Alipay and WeChat Pay remain available.
+
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
 
 ### 新增

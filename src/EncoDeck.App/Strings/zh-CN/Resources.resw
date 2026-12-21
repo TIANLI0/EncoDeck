@@ -456,6 +456,7 @@
   <data name="Settings_SponsorTitle.Text" xml:space="preserve"><value>赞助支持</value></data>
   <data name="Settings_SponsorAlipay.Text" xml:space="preserve"><value>支付宝</value></data>
   <data name="Settings_SponsorWeChat.Text" xml:space="preserve"><value>微信</value></data>
+  <data name="Settings_SponsorFourthwall.Content" xml:space="preserve"><value>Fourthwall · PayPal 或银行卡</value></data>
   <data name="Home_DeviceThisPc" xml:space="preserve"><value>本机</value></data>
   <data name="Home_DeviceBusy" xml:space="preserve"><value>正在处理…</value></data>
   <data name="Home_DeviceConnected" xml:space="preserve"><value>已连接 · 点按断开</value></data>

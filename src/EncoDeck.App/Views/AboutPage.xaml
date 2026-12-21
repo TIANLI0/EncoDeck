@@ -144,6 +144,8 @@
                             <Flyout Placement="Bottom">
                                 <StackPanel Spacing="8">
                                     <TextBlock x:Uid="Settings_SponsorTitle" Text="Support the developer" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <HyperlinkButton x:Uid="Settings_SponsorFourthwall" Content="Fourthwall · PayPal or card"
+                                                     NavigateUri="https://tianli-shop.fourthwall.com/" HorizontalAlignment="Center" />
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <StackPanel Spacing="4">
                                             <Image Source="ms-appx:///Assets/Support/alipay.png" Width="160" Height="240" Stretch="Uniform" />
