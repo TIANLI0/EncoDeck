@@ -58,7 +58,7 @@ public sealed record DeviceResourceKey(string ModelId, uint? ProductId, int? Col
     // USB receiver profiles ("<brand>-usb-<model>") never carry an OPLUS product ID, whatever the brand.
     public bool UsesOplusId => Brand is not ("local" or "vivo" or "iqoo" or "huawei" or "honor" or "earfun" or "xiaomi" or "redmi" or "edifier" or "realme" or "dizo" or "sony" or "akg" or "moondrop" or "sennheiser" or "dareu" or "rapoo" or "mchose" or "razer"
         // No artwork source for these brands yet: cache identity only, never downloaded.
-        or "samsung" or "google" or "bose" or "nothing" or "rose")
+        or "samsung" or "google" or "bose" or "nothing" or "rose" or "qcy")
         && !ModelId.Contains("-usb-", StringComparison.Ordinal);
     public bool CanDownload => UsesOplusId
         ? ProductId is <= 0xFFFFFF && ColorId is >= 0 and <= 16

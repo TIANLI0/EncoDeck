@@ -4,6 +4,7 @@ using EncoDeck.Core.Profiles;
 using EncoDeck.Core.State;
 using EncoDeck.Protocol.Brands.Huawei;
 using EncoDeck.Protocol.Brands.Moondrop;
+using EncoDeck.Protocol.Brands.Qcy;
 using EncoDeck.Protocol.Brands.Xiaomi;
 using EncoDeck.Protocol.Oppo.Models;
 
@@ -35,6 +36,7 @@ public sealed record SpatialAudioOptions(IReadOnlyList<SpatialAudioMode> Modes, 
             MoondropProfile => has(DeviceCapability.HeadTracking) ? Of(true, 0, 1, 2) : Of(true, 0, 1),
             // HUAWEI: offered once the earbuds reported a spatial state, minus modes they did not confirm this connection.
             HuaweiDeviceProfile huawei => huawei.SpatialModes.Count > 0 ? new([.. huawei.SpatialModes.Order()], true) : None,
+            QcyCrosskyC50sProfile => Of(false, 0, 1),
             // OPPO: the model's spatial types; head tracking needs spatial V2.
             OppoDeviceProfile { Definition: var model } => new(
                 [.. model.SpatialTypes.Where(t => t is 0 or 1 || (t == 2 && model.HasSpatialAudioV2)).Distinct().Order().Select(t => (SpatialAudioMode)t)],

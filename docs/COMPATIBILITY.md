@@ -451,3 +451,16 @@ dotnet run --project tools/EncoDeck.Probe -- usb-devices
 - 控制通道为经典蓝牙 RFCOMM 私有服务 `0cf12d31-fac3-4553-bd80-d6832e7b3931`（SDP 通道 6），不干预 Windows LE Audio 策略。
 - 仅精确匹配带 `ROSE` / `RoseTechnics` / `弱水时砂` 品牌前缀的 `Ceramics MK2`，拒绝裸名与其他 Ceramics 型号。
 - 充电状态、自定义 EQ、触控自定义、双设备连接开关、无损编解码切换、查找设备、OTA 与恢复出厂未开放。
+
+## QCY
+
+1 个型号档案，已完成 Android 官方 App 对照取证与 Windows 11 x64 真机验证；新型号不继承已验证型号的控制能力。
+
+| 兼容设备 | 对应功能 | 真机依据 |
+| --- | --- | --- |
+| QCY Crossky C50S | 左 / 右耳与充电仓电量（仓外上报 `0` 时隐藏）、固件版本、游戏模式、空间音效（关 / 开）、提示音音量（较小 / 中等 / 较大） | 全部列出项（2026-12-20，固件 `V2.3.4`，Android 16 QCY 4.2.5 对照 + Windows 11 x64 经由 EncoDeck 正式运行时完成写入、独立回读、恢复基线、重连与 35 秒轮询验证） |
+
+- 控制通道为伴生 BLE 设备 `QCY Crossky C50S-APP` 的私有 GATT 服务 `0000a001-0000-1000-8000-00805f9b34fb`（广播服务 UUID 为 `0xFEE8`，非 `0xA001`；不要求配对），不干预 Windows LE Audio 策略。
+- 仅精确匹配 `QCY Crossky C50S`（规范化为 `qcycrosskyc50s`），拒绝裸名、`QCY ArcBuds Lite` 与相近型号。
+- 仅在耳机位于充电仓内/刚上报时显示充电盒电量；无充电标志位，`ChargingStatus` 为 `Unsupported`。
+- 主动降噪（耳夹开放式无 ANC）、EQ 预设与自定义 EQ、动态 EQ、自适应音量、LDAC、双设备连接、睡眠模式、触控自定义、声道平衡、查找耳机、OTA 与恢复出厂未开放。

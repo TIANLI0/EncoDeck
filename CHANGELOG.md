@@ -12,6 +12,7 @@ This file records the user-visible changes of every EncoDeck version (Keep a Cha
 - 可分别更换首页主图、动画、左右耳和充电盒图片。自定义素材保存在本机，刷新在线素材时会保留。
 - 支持 **漫步者・花再 Free Pro** 的电量显示、降噪与环境声切换、四种音效预设和游戏模式。备齐本地控制素材后可使用专属首页面板（[#30](https://github.com/TIANLI0/EncoDeck/pull/30)）。
 - 支持 **弱水时砂 ROSE Ceramics MK2** 的左右耳及充电盒电量、固件版本、三档降噪、抗风噪、通透、三种音效预设和游戏模式（[#31](https://github.com/TIANLI0/EncoDeck/pull/31)）。
+- 支持 **QCY Crossky C50S** 的电量与固件版本显示、游戏模式、空间音效和三档提示音音量。耳机出盒后会隐藏无效的充电盒电量（[#34](https://github.com/TIANLI0/EncoDeck/pull/34)）。
 - 在「关于」页的赞助弹窗中，可以通过 Fourthwall 使用 PayPal 或银行卡赞助开发者。支付宝和微信收款码继续保留。
 
 ---
@@ -22,6 +23,7 @@ This file records the user-visible changes of every EncoDeck version (Keep a Cha
 - Customize the Home image, animation, left and right earbuds, and charging case. Your local artwork stays in place when online artwork refreshes.
 - **EDIFIER Free Pro** now shows battery level and offers noise cancellation, ambient mode, four EQ presets and gaming mode. An optional Home panel is available with local control artwork ([#30](https://github.com/TIANLI0/EncoDeck/pull/30)).
 - **ROSE Ceramics MK2** now shows earbud and case battery levels and firmware version. Controls include three ANC levels, wind noise reduction, transparency, three EQ presets and gaming mode ([#31](https://github.com/TIANLI0/EncoDeck/pull/31)).
+- **QCY Crossky C50S** now shows battery levels and firmware version and supports gaming mode, spatial audio and three prompt volume levels. The case reading is hidden when unavailable ([#34](https://github.com/TIANLI0/EncoDeck/pull/34)).
 - You can now use PayPal or a card through Fourthwall in the Sponsor menu on the About page. Alipay and WeChat Pay remain available.
 
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations

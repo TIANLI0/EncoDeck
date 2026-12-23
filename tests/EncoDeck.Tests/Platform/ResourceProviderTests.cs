@@ -224,6 +224,7 @@ public sealed class ResourceProviderTests : IDisposable
 
     [Theory]
     [InlineData("rose-ceramics-mk2", "ROSE Ceramics MK2")]
+    [InlineData("qcy-crossky-c50s", "QCY Crossky C50S")]
     public async Task LocalOnlyProfiles_KeepCustomPopupsSeparateFromOplusResources(string model, string name)
     {
         using var provider = Create();

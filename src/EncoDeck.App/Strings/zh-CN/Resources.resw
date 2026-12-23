@@ -1306,4 +1306,8 @@
   <data name="Rose_Eq_Hifi" xml:space="preserve"><value>HIFI</value></data>
   <data name="Rose_Eq_Pop" xml:space="preserve"><value>POP</value></data>
   <data name="Rose_Eq_Rock" xml:space="preserve"><value>ROCK</value></data>
+  <data name="Qcy_PromptVolume" xml:space="preserve"><value>提示音音量</value></data>
+  <data name="Qcy_PromptVolume_Low" xml:space="preserve"><value>较小</value></data>
+  <data name="Qcy_PromptVolume_Medium" xml:space="preserve"><value>中等</value></data>
+  <data name="Qcy_PromptVolume_High" xml:space="preserve"><value>较大</value></data>
 </root>

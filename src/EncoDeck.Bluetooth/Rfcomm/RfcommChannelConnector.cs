@@ -6,6 +6,7 @@ using EncoDeck.Core.Privacy;
 using EncoDeck.Core.Profiles;
 using EncoDeck.Protocol.Brands.Moondrop;
 using EncoDeck.Protocol.Brands.Edifier;
+using EncoDeck.Protocol.Brands.Qcy;
 using EncoDeck.Protocol.Brands.Sennheiser;
 using EncoDeck.Protocol.Brands.Sony;
 using EncoDeck.Protocol.Oppo;
@@ -167,6 +168,14 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
                 _logger.LogInformation("EDIFIER GATT connect failed: {Detail}", result.Detail);
                 continue;
             }
+            if (uuid == QcyCrosskyC50sProfile.GattServiceId)
+            {
+                var result = await QcyGattByteChannel.OpenAsync(device.BluetoothAddress, device.Name, cancellationToken).ConfigureAwait(false);
+                if (result.Status == ChannelOpenStatus.Opened) return result;
+                gattFailure = result;
+                _logger.LogInformation("QCY GATT connect failed: {Detail}", result.Detail);
+                continue;
+            }
             if (uuid == SonyAkgProfiles.BleServiceUuid)
             {
                 // Both RFCOMM services failed with the classic link up: try the same MDR GATT channel the
@@ -296,6 +305,7 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
     /// <summary>Whether <paramref name="uuid"/> names an RFCOMM service; the others are GATT services opened over LE.</summary>
     internal static bool IsRfcommService(Guid uuid) =>
         EncoDeck.Protocol.Brands.GattStreamEndpoints.Find(uuid) is null && !EdifierConstants.IsGattService(uuid)
+        && uuid != QcyCrosskyC50sProfile.GattServiceId
         && uuid != SonyAkgProfiles.BleServiceUuid && uuid != SennheiserProfile.GattServiceId && uuid != MoondropConstants.GattServiceId;
 
     private static bool IsClassicFreeFallback(Guid uuid) =>

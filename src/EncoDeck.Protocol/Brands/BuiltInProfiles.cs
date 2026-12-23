@@ -33,5 +33,6 @@ public static class BuiltInProfiles
         .. Usb.UsbHeadsetProfiles.Create(),
         .. Wingcloud.WingcloudProfiles.CreateBuiltIn(),
         .. RoseProfiles.CreateBuiltIn(),
+        .. Qcy.QcyProfiles.CreateBuiltIn(),
     ];
 }
