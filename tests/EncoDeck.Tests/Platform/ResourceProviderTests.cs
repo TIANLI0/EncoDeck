@@ -222,6 +222,25 @@ public sealed class ResourceProviderTests : IDisposable
         Assert.Equal(DeviceResourceOrigin.Official, provider.Resolve(X4, dark)!.Origin);
     }
 
+    [Theory]
+    [InlineData("rose-ceramics-mk2", "ROSE Ceramics MK2")]
+    public async Task LocalOnlyProfiles_KeepCustomPopupsSeparateFromOplusResources(string model, string name)
+    {
+        using var provider = Create();
+        var key = new DeviceResourceKey(model, 0x06EC10, 1, name);
+        Assert.False(key.UsesOplusId);
+        Assert.False(key.CanDownload);
+        Assert.NotEqual(X4.CacheIdentity, key.CacheIdentity);
+        string source = Path.Combine(_root, "local.gif");
+        File.WriteAllBytes(source, Gif);
+        const DeviceResourceRole role = DeviceResourceRole.PopupAnimation;
+        await provider.SetCustomAsync(key, role, source, TestContext.Current.CancellationToken);
+        Assert.Equal("local.gif", provider.Resolve(key, role)?.PackName);
+        Assert.Null(provider.Resolve(X4, role));
+        provider.ClearCustom(key, role);
+        Assert.Null(provider.Resolve(key, role));
+    }
+
     [Fact]
     public async Task UnknownBluetoothModels_CanCustomizeWithoutSharingFilesOrDownloading()
     {

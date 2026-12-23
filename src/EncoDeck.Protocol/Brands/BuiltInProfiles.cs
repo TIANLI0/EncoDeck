@@ -4,6 +4,7 @@ using EncoDeck.Protocol.Brands.Edifier;
 using EncoDeck.Protocol.Brands.Huawei;
 using EncoDeck.Protocol.Brands.Honor;
 using EncoDeck.Protocol.Brands.Moondrop;
+using EncoDeck.Protocol.Brands.Rose;
 using EncoDeck.Protocol.Brands.Vivo;
 using EncoDeck.Protocol.Brands.Xiaomi;
 using EncoDeck.Protocol.Oppo.Models;
@@ -31,5 +32,6 @@ public static class BuiltInProfiles
         .. Nothing.NothingProfiles.CreateBuiltIn(),
         .. Usb.UsbHeadsetProfiles.Create(),
         .. Wingcloud.WingcloudProfiles.CreateBuiltIn(),
+        .. RoseProfiles.CreateBuiltIn(),
     ];
 }

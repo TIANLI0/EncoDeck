@@ -11,6 +11,7 @@ This file records the user-visible changes of every EncoDeck version (Keep a Cha
 - 「设置 → 自定义素材」支持为当前耳机导入图片、动画、视频或欢律弹窗 ZIP。也可以选择解压后的 `config.json`，请将 `res` 文件夹保留在同一目录。导入后可立即预览浅色和深色效果，按项或全部还原（[#32](https://github.com/TIANLI0/EncoDeck/issues/32)）。
 - 可分别更换首页主图、动画、左右耳和充电盒图片。自定义素材保存在本机，刷新在线素材时会保留。
 - 支持 **漫步者・花再 Free Pro** 的电量显示、降噪与环境声切换、四种音效预设和游戏模式。备齐本地控制素材后可使用专属首页面板（[#30](https://github.com/TIANLI0/EncoDeck/pull/30)）。
+- 支持 **弱水时砂 ROSE Ceramics MK2** 的左右耳及充电盒电量、固件版本、三档降噪、抗风噪、通透、三种音效预设和游戏模式（[#31](https://github.com/TIANLI0/EncoDeck/pull/31)）。
 - 在「关于」页的赞助弹窗中，可以通过 Fourthwall 使用 PayPal 或银行卡赞助开发者。支付宝和微信收款码继续保留。
 
 ---
@@ -20,6 +21,7 @@ This file records the user-visible changes of every EncoDeck version (Keep a Cha
 - Under Settings → Custom artwork, import an image, animation, video or HeyMelody popup ZIP. You can also select an extracted `config.json` with its `res` folder alongside it. Preview both themes immediately and restore one item or all items for the selected headset ([#32](https://github.com/TIANLI0/EncoDeck/issues/32)).
 - Customize the Home image, animation, left and right earbuds, and charging case. Your local artwork stays in place when online artwork refreshes.
 - **EDIFIER Free Pro** now shows battery level and offers noise cancellation, ambient mode, four EQ presets and gaming mode. An optional Home panel is available with local control artwork ([#30](https://github.com/TIANLI0/EncoDeck/pull/30)).
+- **ROSE Ceramics MK2** now shows earbud and case battery levels and firmware version. Controls include three ANC levels, wind noise reduction, transparency, three EQ presets and gaming mode ([#31](https://github.com/TIANLI0/EncoDeck/pull/31)).
 - You can now use PayPal or a card through Fourthwall in the Sponsor menu on the About page. Alipay and WeChat Pay remain available.
 
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations
