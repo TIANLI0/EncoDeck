@@ -4,7 +4,7 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
-## [Unreleased]
+## [1.20.0-beta.1] - 2026-12-23 · 自定义弹窗与三款新耳机 / Custom popups and three new headsets
 
 ### 新增
 
