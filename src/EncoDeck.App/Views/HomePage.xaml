@@ -156,7 +156,7 @@
                         <MenuFlyout x:Name="DeviceMenu" Placement="BottomEdgeAlignedLeft" Opening="OnDeviceMenuOpening" />
                     </Button.Flyout>
                 </Button>
-                <StackPanel Orientation="Horizontal" Spacing="14">
+                <StackPanel x:Name="StatusRow" Orientation="Horizontal" Spacing="14">
                     <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind ViewModel.Left.HasValue, Mode=OneWay}" Opacity="{x:Bind ViewModel.BatteryOpacity, Mode=OneWay}">
                         <Border Style="{StaticResource BadgeStyle}" Visibility="{x:Bind ViewModel.Right.IsVisible, Mode=OneWay}"><TextBlock Text="L" Style="{StaticResource BadgeTextStyle}" /></Border>
                         <TextBlock x:Name="LeftLevelText" Text="{x:Bind ViewModel.Left.LevelText, Mode=OneWay}" Style="{StaticResource LevelTextStyle}" />
@@ -204,7 +204,8 @@
                         </Button>
                     </StackPanel>
                 </StackPanel>
-                <Grid Margin="0,8,0,0">
+                <controls:FreeProPanel x:Name="FreePro" Visibility="Collapsed" />
+                <Grid x:Name="ProductArtwork" Margin="0,8,0,0">
                 <controls:DeviceModelView x:Name="Model" Height="280" Visibility="{x:Bind services:Ui.VisibleIfText(ViewModel.DeviceModelPath), Mode=OneWay}"
                                           PlaybackBackground="{ThemeResource NavigationViewContentBackground}"
                                           ModelPath="{x:Bind ViewModel.DeviceModelPath, Mode=OneWay}"

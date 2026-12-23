@@ -25,7 +25,11 @@ public sealed partial class HomePage : Page
     {
         InitializeComponent();
         AutomationProperties.SetName(Model, Loc.Get("Home_Model_Name"));
-        ActualThemeChanged += (_, _) => ViewModel.SetHomeTheme(ActualTheme == ElementTheme.Dark);
+        ActualThemeChanged += (_, _) =>
+        {
+            ViewModel.SetHomeTheme(ActualTheme == ElementTheme.Dark);
+            if (IsLoaded && Features.State.Profile?.ModelId == "edifier-182") Sync();
+        };
         _ = new LowBatteryStates(this, "Left") { Item = ViewModel.Left };
         _ = new LowBatteryStates(this, "Right") { Item = ViewModel.Right };
         _ = new LowBatteryStates(this, "Case") { Item = ViewModel.Case };
@@ -59,10 +63,15 @@ public sealed partial class HomePage : Page
         {
             SyncDevices(f, ready);
             Model.RotationMode = App.Instance.Host.Settings.Current.HomeModelRotation;
+            bool freePro = FreePro.TryShow();
+            FreePro.Visibility = freePro ? Visibility.Visible : Visibility.Collapsed;
+            ProductArtwork.Visibility = freePro ? Visibility.Collapsed : Visibility.Visible;
+            DeviceNameText.HorizontalAlignment = StatusRow.HorizontalAlignment = freePro ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+            DeviceSwitcher.HorizontalAlignment = freePro ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             bool noise = f.Has(DeviceCapability.NoiseCancellation) &&
                 (ViewModel.HasAncMode || ViewModel.HasTransparencyMode || ViewModel.HasAdaptiveMode);
-            NoiseCard.Visibility = noise ? Visibility.Visible : Visibility.Collapsed;
-            bool eq = f.Has(DeviceCapability.Equalizer) || f.Has(DeviceCapability.CustomEqualizer);
+            NoiseCard.Visibility = noise && !freePro ? Visibility.Visible : Visibility.Collapsed;
+            bool eq = !freePro && (f.Has(DeviceCapability.Equalizer) || f.Has(DeviceCapability.CustomEqualizer));
             EqRow.Visibility = eq ? Visibility.Visible : Visibility.Collapsed;
 
             // Rows follow the (cached) model capabilities only, not whether the live value has been
@@ -76,7 +85,7 @@ public sealed partial class HomePage : Page
                 _ => Loc.Get("Spatial_Off"),
             };
 
-            bool game = f.Has(DeviceCapability.GamingMode) && f.HasSwitch(DeviceToggle.GamingMode);
+            bool game = !freePro && f.Has(DeviceCapability.GamingMode) && f.HasSwitch(DeviceToggle.GamingMode);
             GameRow.Visibility = game ? Visibility.Visible : Visibility.Collapsed;
             bool? on = f.Toggle(DeviceToggle.GamingMode);
             GameSwitch.IsOn = on == true;
@@ -345,7 +354,7 @@ public sealed partial class HomePage : Page
     private void UpdateLayoutForWidth(double width)
     {
         bool controls = NoiseCard.Visibility == Visibility.Visible || DevicesCard.Visibility == Visibility.Visible || SoundCard.Visibility == Visibility.Visible;
-        bool wide = width >= 820 && controls;
+        bool wide = width >= 820 && controls && FreePro.Visibility != Visibility.Visible;
 
         // Wide: SidePanel scrolls on its own beside the fixed stage; narrow: it follows the stage in MainScroll.
         if (wide && SidePanel.Parent != SideHost)

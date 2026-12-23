@@ -263,11 +263,14 @@ EQ：LE Audio 下设备只上报预设 id，EncoDeck 按编号显示名称（Off
 | EDIFIER W200BT | 电量、降噪、通透 |
 | EDIFIER W860NB PRO | 电量；深度 / 舒适 / 防风降噪、环境声、关闭 |
 | EDIFIER W830NB | 电量；深度 / 舒适 / 宽频 / 防风降噪、环境声（−3～+3）、关闭；预设音效（经典 / 流行 / 古典 / 摇滚）；场景模式（音乐 / 游戏 / 空间音效），回读确认后直接提供 |
+| 漫步者・花再 Free Pro | 头戴式单电量；降噪 / 环境声、预设音效（经典 / 流行 / 古典 / 摇滚）、游戏模式。固件 3.0.0，Windows 11 x64 真机回读通过。 |
 | 漫步者・花再 Evo Pro | 左右耳电量；降噪、防风降噪、环境声、关闭 |
 | EDIFIER FitBuds Turbo | 左右耳电量；降噪、防风降噪、环境声、关闭；游戏模式 |
 | EDIFIER FitClip Ultra | 左右耳电量、游戏模式；无降噪 |
 | EDIFIER X5 Pro | 左右耳与充电盒电量；降噪、环境声、关闭；游戏模式和佩戴检测开关为实验功能 |
 | EDIFIER Lolli 3、EDIFIER Lolli3 ANC、EDIFIER LolliPods 2022、EDIFIER Lolli Pro 2、EDIFIER Lolli Pods Pro、EDIFIER LolliClip、EDIFIER ATOMBUDS at03、EDIFIER Atombuds AS02、EDIFIER AtomBuds、EDIFIER ATOMBUDS A1、EDIFIER Lolli Pro 3、EDIFIER Lolli Pro 2S、EDIFIER Atom Max、EDIFIER AtomBuds Plus、EDIFIER Lolli Pro 3i、EDIFIER Lolli ANC、EDIFIER Lolli Pro 5、EDIFIER Atom Lace、EDIFIER Atom Dot、EDIFIER LolliClip AI、EDIFIER Lolli Air、EDIFIER Lolli Pro SE、EDIFIER Atom CC、EDIFIER Atom ANC、EDIFIER Atom Evo、EDIFIER Lolli5 ANC、EDIFIER LolliClip SE、EDIFIER Atom Max 2.0 | 左右耳与充电盒电量；降噪 / 通透仅在耳机回读确认后显示 |
+
+花再 Free Pro 使用漫步者私有 RFCOMM 服务。蓝牙名称须带漫步者、EDIFIER 或花再前缀；不匹配裸名 Free Pro。Windows 上已验证握手、设置切换与恢复、重新连接和轮询。未开放降噪关闭、环境声档位、自定义 EQ 或空间音频。参见[协议证据第 14.1 节](PROTOCOL_FINDINGS.md)。
 
 真无线型号按型号使用 SPP 或 GATT 控制通道（Lolli Pods Pro 仅 GATT），连接后先用只读状态查询协商帧版本，不发送控制命令试探。电量来自 TWS 状态查询，离线（0）和不可用（255）不显示为 0%；只有单耳在线时不保留另一耳的旧读数。Lolli / Atom 等 28 款目录真无线型号均未真机验证，暂不支持充电状态、降噪档位和 EQ。
 

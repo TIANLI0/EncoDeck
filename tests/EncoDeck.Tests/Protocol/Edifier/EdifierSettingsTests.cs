@@ -29,6 +29,8 @@ public sealed class EdifierSettingsTests
     private static EdifierProfile Match(string name) =>
         Assert.IsType<EdifierProfile>(new DeviceProfileRegistry(EdifierProfiles.CreateBuiltIn()).Match(Device(name)));
 
+    private const string FreePro = "漫步者•花再 Free Pro";
+
     // ---- captured frames ------------------------------------------------------------------------
 
     [Theory]
@@ -62,6 +64,27 @@ public sealed class EdifierSettingsTests
         var frame = Assert.Single(new EdifierFrameDecoder().Feed(Hex(wire)));
         Assert.Equal(command, frame.Command);
         Assert.Equal(Hex(payload), frame.Payload);
+    }
+
+    [Fact]
+    public void FreePro_PrivateSppCapture_DecodesSplitAndJoinedRepliesButNotCom3OrBadChecksums()
+    {
+        // Edifier Connect 8.4.39, firmware 3.0.0. The standard SPP reply is not a battery reading.
+        var decoder = new EdifierFrameDecoder();
+        Assert.Empty(decoder.Feed(Hex("BE 01 D0 01 00 6F BB 02 D0 55 21 FA BB 02 D0")));
+        var frames = decoder.Feed(Hex("55 21 FB BB 03 CC 02 06 21 AB BB 03 C1 03 06 21 A1 " +
+                                      "CC 02 C4 01 21 AC BB 02 D5 01 21 AC BB 02 08 01 20 DF"));
+        Assert.Equal(new byte[] { 0xD0, 0xCC, 0xC1, 0xC4, 0xD5, 0x08 }, frames.Select(f => f.Command));
+        Assert.Equal(new byte[] { 85 }, frames[0].Payload);
+        Assert.Equal(Hex("02 06"), frames[1].Payload);
+        Assert.Equal(Hex("03 06"), frames[2].Payload);
+        Assert.All(frames.Skip(3), f => Assert.Equal(Hex("01"), f.Payload));
+
+        // Windows hardware: 82% and an independent CC query after switching to ambient, not the C1 echo.
+        var windows = decoder.Feed(Hex("BB 02 D0 52 21 F8 BB 03 CC 03 06 21 AC"));
+        Assert.Equal(new byte[] { 0xD0, 0xCC }, windows.Select(f => f.Command));
+        Assert.Equal(new byte[] { 82 }, windows[0].Payload);
+        Assert.Equal(Hex("03 06"), windows[1].Payload);
     }
 
     [Fact]
@@ -194,6 +217,24 @@ public sealed class EdifierSettingsTests
     }
 
     [Fact]
+    public void FreePro_RequiresExactBrandedNameAndOffersOnlyPrivateRfcomm()
+    {
+        var registry = new DeviceProfileRegistry(BuiltInProfiles.Create());
+        var profile = Assert.IsType<EdifierProfile>(registry.Match(Device(FreePro)));
+        Assert.Equal("edifier-182", profile.ModelId);
+        Assert.Equal(DeviceForm.Headphones, profile.Form);
+        Assert.Equal(new Guid("EDF00000-EDFE-DFED-FEDF-EDFEDFEDFEDF"), Assert.Single(profile.ControlServiceUuids));
+        Assert.Equal(100, profile.MatchScore(Device("EDIFIER Free Pro")));
+        Assert.Equal(100, profile.MatchScore(Device("花再・Free Pro")));
+        Assert.Equal(0, profile.MatchScore(Device("Free Pro")));
+        Assert.Equal(0, profile.MatchScore(Device("EarFun Free Pro 3")));
+        Assert.Equal(0, profile.MatchScore(Device("漫步者•花再 Free Pro 2")));
+        Assert.Empty(profile.NoiseControlOptions);
+        Assert.Empty(profile.EqualizerPresets);
+        Assert.Empty(profile.Toggles);
+    }
+
+    [Fact]
     public void Profiles_OfferNothingBeyondBatteryBeforeReadBack()
     {
         var doubleGold = Match("EDIFIER W820NB Double Gold");
@@ -212,6 +253,67 @@ public sealed class EdifierSettingsTests
     }
 
     // ---- simulated devices ----------------------------------------------------------------------
+
+    [Fact]
+    public async Task FreePro_InvalidHandshakeStopsBeforeStateQueries()
+    {
+        var profile = Match(FreePro);
+        var store = new DeviceStateStore();
+        var identity = Device(FreePro);
+        store.Reset(DeviceState.Empty with { Device = identity, Profile = profile });
+        var channel = new FakeByteChannel();
+        var context = new ControllerContext(identity, store, () => false, NullLoggerFactory.Instance, TimeProvider.System);
+        await using var controller = profile.CreateController(channel, context);
+        var start = controller.InitializeAsync(Ct);
+        channel.Receive(EdifierFrameCodec.Encode(0xBB, 0xD8, [0]));
+        Assert.False(await start);
+        Assert.Equal(Hex("AA 01 D8 21 9C"), Assert.Single(channel.Written));
+        Assert.Null(store.Current.Battery.Left);
+    }
+
+    [Fact]
+    public async Task FreePro_QueriesOnlyRecordedSettingsAndReadsBackEveryWrite()
+    {
+        var device = new FakeEdifier(Hex("02 06")) { Battery = [85] };
+        await RunAsync(FreePro, device, false, async (controller, store) =>
+        {
+            var profile = Assert.IsType<EdifierProfile>(store.Current.Profile);
+            Assert.Equal(new[] { "AA01D8219C", "AA01D02194", "AA01CC2190", "AA01D52199", "AA010820CC" },
+                device.Written.Select(w => Convert.ToHexString(w)));
+            Assert.Equal(85, store.Current.Battery.Left?.Value.Level);
+            Assert.Null(store.Current.Battery.Right);
+            Assert.Null(store.Current.Battery.Case);
+            Assert.Equal(new[] { NoiseControlMode.NoiseCancellation, NoiseControlMode.Transparency }, profile.NoiseControlOptions.Select(o => o.Mode));
+            Assert.Equal(4, profile.EqualizerPresets.Count);
+            Assert.Equal(DeviceToggle.GamingMode, Assert.Single(profile.Toggles));
+            Assert.Equal(CommandStatus.Unsupported, (await controller.SetNoiseControlAsync(new(NoiseControlMode.Off), Ct)).Status);
+            Assert.Equal(CommandStatus.Unsupported, (await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency, "ambient+1"), Ct)).Status);
+            Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency), Ct)).IsSuccess);
+            Assert.Equal(NoiseControlMode.Transparency, store.Current.NoiseControl?.Value.Mode);
+            Assert.True((await controller.SetEqualizerPresetAsync("edifier-eq-1", Ct)).IsSuccess);
+            Assert.Equal("edifier-eq-1", store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.True((await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct)).IsSuccess);
+            Assert.True(store.Current.Toggles[DeviceToggle.GamingMode].Value);
+            Assert.Equal(new[] { "AA02C1032189", "AA01CC2190", "AA02C401218A", "AA01D52199", "AA02090120CF", "AA010820CC" },
+                device.Written.Skip(5).Select(w => Convert.ToHexString(w)));
+        });
+    }
+
+    [Fact]
+    public async Task FreePro_IgnoresUnverifiedValuesAndRejectsUnappliedWrites()
+    {
+        var device = new FakeEdifier(Hex("02 06")) { Battery = [0], SoundEffect = 4, IgnoreWrites = true };
+        await RunAsync(FreePro, device, false, async (controller, store) =>
+        {
+            Assert.Null(store.Current.Battery.Left);
+            Assert.Empty(store.Current.Profile!.EqualizerPresets);
+            Assert.Equal(CommandStatus.Unsupported, (await controller.SetEqualizerPresetAsync("edifier-eq-1", Ct)).Status);
+            Assert.Equal(CommandStatus.Rejected, (await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency), Ct)).Status);
+            Assert.Equal(NoiseControlMode.NoiseCancellation, store.Current.NoiseControl?.Value.Mode);
+            Assert.True(store.Current.NoiseControl!.IsConfirmed);
+            Assert.Empty(store.Current.PendingCommands);
+        });
+    }
 
     [Fact]
     public async Task W820nbDoubleGold_ReadsEverySettingAndConfirmsWrites()
@@ -1019,6 +1121,7 @@ public sealed class EdifierSettingsTests
             const byte bb = EdifierConstants.ResponseHeadBb, cc = EdifierConstants.ResponseHeadCc;
             switch (command)
             {
+                case 0xD8: return (bb, new byte[21]); // Synthetic: preserve length, not device-specific contents.
                 case 0xD0: return (bb, Battery);
                 case 0xF2: return (bb, State);
                 case 0xCC: return (bb, _noise);

@@ -17,8 +17,8 @@ namespace EncoDeck.Protocol.Brands.Edifier;
 
 /// <summary>
 /// Controller for EDIFIER headphones and earbuds over SPP or GATT: battery, noise control and the
-/// settings each model is known to have. The device has no handshake and few unsolicited
-/// notifications, so state is polled. Every optional setting is offered only after the headset
+/// settings each model is known to have. Free Pro starts with D8. Most state is polled because
+/// unsolicited notifications are rare. Every optional setting is offered only after the headset
 /// answered its query, and every write is confirmed by reading the setting back.
 /// </summary>
 public sealed class EdifierDeviceController : BrandControllerBase
@@ -69,7 +69,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
         : base(channel, context)
     {
         _profile = profile ?? new EdifierProfile("edifier", "EDIFIER headphones", "edifier", isGeneric: true);
-        _version2 = Spec.Framing != EdifierFraming.V1;
+        _version2 = Spec.Framing is not (EdifierFraming.V1 or EdifierFraming.FreeProV1);
         _xor = Spec.Framing == EdifierFraming.V2Xor;
         _xorKnown = Spec.Framing != EdifierFraming.Negotiate;
         _decoder = new EdifierFrameDecoder(_version2);
@@ -109,6 +109,12 @@ public sealed class EdifierDeviceController : BrandControllerBase
     protected override async Task<bool> StartSessionAsync(CancellationToken cancellationToken)
     {
         Store.TryUpdate(DeviceId, s => s with { Profile = CurrentProfile, NoiseControl = IsTws ? null : s.NoiseControl });
+        if (Spec.Framing == EdifierFraming.FreeProV1)
+        {
+            // The observed BB 16 D8 reply contains 21 opaque bytes. Do not log or reuse its contents.
+            var reply = await RequestAsync(EdifierConstants.FreeProHandshake, [], cancellationToken).ConfigureAwait(false);
+            if (reply is not { Payload.Length: 21 }) return false;
+        }
         bool battery = await RefreshBatteryAsync(cancellationToken).ConfigureAwait(false);
         if (Spec.Framing == EdifierFraming.Negotiate && !battery)
         {
@@ -539,6 +545,13 @@ public sealed class EdifierDeviceController : BrandControllerBase
     {
         var now = Now;
         var p = frame.Payload;
+        if (Spec.Framing == EdifierFraming.FreeProV1)
+        {
+            // Only accept Free Pro's recorded state layouts. Do not infer an off mode or ambient levels.
+            if (frame.Command == EdifierConstants.QueryBattery && p is not [>= 1 and <= 100]) return false;
+            if (frame.Command == EdifierConstants.QueryNoiseMode && p is not [EdifierConstants.NoiseAnc or EdifierConstants.NoiseTransparency, 0x06]) return false;
+            if (frame.Command == EdifierConstants.QuerySoundEffect && p is not [<= 3]) return false;
+        }
         switch (frame.Command)
         {
             case EdifierConstants.QueryTwsState when Spec.StateBattery && ParseTwsBattery(p, now, source) is { } battery:

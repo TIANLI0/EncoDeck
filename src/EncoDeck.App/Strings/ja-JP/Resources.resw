@@ -567,6 +567,9 @@
   <data name="Edifier_Eq_Pop" xml:space="preserve"><value>ポップ</value></data>
   <data name="Edifier_Eq_Classical" xml:space="preserve"><value>クラシック音楽</value></data>
   <data name="Edifier_Eq_Rock" xml:space="preserve"><value>ロック</value></data>
+  <data name="Edifier_Ambient" xml:space="preserve"><value>外音取り込み</value></data>
+  <data name="Edifier_GameOff" xml:space="preserve"><value>ゲームオフ</value></data>
+  <data name="Edifier_GameOn" xml:space="preserve"><value>ゲームオン</value></data>
   <data name="Edifier_ButtonCycle" xml:space="preserve"><value>ボタンで切り替えるモード</value></data>
   <data name="Edifier_AncBroadband" xml:space="preserve"><value>広帯域</value></data>
   <data name="Edifier_Scene" xml:space="preserve"><value>シーン</value></data>
