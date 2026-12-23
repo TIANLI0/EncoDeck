@@ -47,6 +47,7 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
     private readonly string _bundledPacksRoot;
     private readonly ILogger _logger;
     private readonly Lock _gate = new();
+    private int _generation;
     private readonly Dictionary<(DeviceResourceKey, DeviceResourceRole), DeviceResourceFile?> _cache = [];
     private List<(string Folder, ResourcePackManifest Manifest, DeviceResourceOrigin Origin)>? _packs;
     private FileSystemWatcher? _watcher;
@@ -94,6 +95,7 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
     {
         lock (_gate)
         {
+            _generation++;
             _cache.Clear();
             _packs = null;
         }
@@ -102,26 +104,30 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
 
     public DeviceResourceFile? Resolve(DeviceResourceKey key, DeviceResourceRole role)
     {
-        lock (_gate)
+        while (true)
         {
-            if (_cache.TryGetValue((key, role), out var cached)) return cached;
+            int generation;
+            lock (_gate)
+            {
+                if (_cache.TryGetValue((key, role), out var cached)) return cached;
+                generation = _generation;
+            }
+            var result = ResolveUncached(key, role);
+            lock (_gate)
+            {
+                if (_generation == generation) return _cache[(key, role)] = result;
+            }
         }
-        var result = ResolveUncached(key, role);
-        lock (_gate) _cache[(key, role)] = result;
-        return result;
     }
 
     private DeviceResourceFile? ResolveUncached(DeviceResourceKey key, DeviceResourceRole role)
     {
-        // 1. Custom
-        string customDir = Path.Combine(CustomRoot, SafeName(key.ModelId));
-        if (Directory.Exists(customDir))
+        // A user's default also takes precedence over an online night variant.
+        if (ResolveCustom(key, role) is { } custom) return custom;
+        if (role is DeviceResourceRole.PopupAnimationDark or DeviceResourceRole.DeviceAnimationDark)
         {
-            var file = new DirectoryInfo(customDir).EnumerateFiles(RoleName(role) + ".*")
-                .Where(f => IDeviceResourceProvider.SupportedExtensions.Contains(f.Extension))
-                .OrderByDescending(f => f.LastWriteTimeUtc)
-                .FirstOrDefault();
-            if (file is not null) return new DeviceResourceFile(file.FullName, IDeviceResourceProvider.KindOf(file.FullName), DeviceResourceOrigin.Custom, null);
+            var primary = role == DeviceResourceRole.PopupAnimationDark ? DeviceResourceRole.PopupAnimation : DeviceResourceRole.DeviceAnimation;
+            if (ResolveCustom(key, primary, preferNight: true) is { } shared) return shared with { FromDefaultVariant = true };
         }
 
         // Downloaded resources and existing local packs. Prefer an exact colour within each source.
@@ -199,35 +205,128 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
         }
     }
 
+    private string ModelFolder(DeviceResourceKey key) => Path.Combine(CustomRoot, SafeName(key.ModelId));
+
+    // A single family profile can represent many different models (e.g. Redmi Buds).
+    public string CustomFolder(DeviceResourceKey key) => key switch
+    {
+        { ModelId: "oppo-generic", ProductId: not null } => Path.Combine(ModelFolder(key), key.ProductIdText),
+        { UsesOplusId: false, DeviceName: not null } => Path.Combine(ModelFolder(key), SafeName(key.CacheIdentity)),
+        _ => ModelFolder(key),
+    };
+
+    private static string? CurrentFolder(string dir, string name)
+    {
+        string marker = Path.Combine(dir, name + ".current");
+        if (!File.Exists(marker) || new FileInfo(marker).Length != 32) return null;
+        return Guid.TryParseExact(File.ReadAllText(marker), "N", out var id) ? Path.Combine(dir, $"{name}-{id:N}") : null;
+    }
+
+    private static IEnumerable<FileInfo> RoleFiles(string dir, string name) => !Directory.Exists(dir) ? [] :
+        new DirectoryInfo(dir).EnumerateFiles(name + ".*").Where(f =>
+            string.Equals(Path.GetFileNameWithoutExtension(f.Name), name, StringComparison.OrdinalIgnoreCase)
+            && IDeviceResourceProvider.SupportedExtensions.Contains(f.Extension));
+
+    private DeviceResourceFile? ResolveCustom(DeviceResourceKey key, DeviceResourceRole role, bool preferNight = false)
+    {
+        string name = RoleName(role);
+        try
+        {
+            lock (_gate)
+            {
+                string dir = CustomFolder(key);
+                var folder = CurrentFolder(dir, name);
+                FileInfo? file = folder is not null && preferNight ? RoleFiles(Path.Combine(folder, "night"), "media").FirstOrDefault() : null;
+                if (folder is not null) file ??= RoleFiles(folder, "media").FirstOrDefault();
+                string? label = folder is not null && file is not null && new FileInfo(Path.Combine(folder, "name.txt")) is { Exists: true, Length: <= 1024 } source
+                    ? File.ReadAllText(source.FullName) : null;
+                // Legacy files at the model root may be shared by several family members.
+                if (file is null && !File.Exists(Path.Combine(dir, name + ".ignore-legacy")))
+                    file = RoleFiles(ModelFolder(key), name).MaxBy(f => f.LastWriteTimeUtc);
+                return file is null ? null : new DeviceResourceFile(file.FullName, IDeviceResourceProvider.KindOf(file.Name), DeviceResourceOrigin.Custom, label ?? file.Name);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug("Custom artwork could not be read for {Role} ({Reason})", role, ex.GetType().Name);
+            return null;
+        }
+    }
+
     public async Task SetCustomAsync(DeviceResourceKey key, DeviceResourceRole role, string sourceFile, CancellationToken cancellationToken = default)
     {
-        string extension = Path.GetExtension(sourceFile);
-        if (!IDeviceResourceProvider.SupportedExtensions.Contains(extension))
+        string dir = CustomFolder(key);
+        string name = RoleName(role);
+        string id = Guid.NewGuid().ToString("N");
+        string folder = Path.Combine(dir, $"{name}-{id}");
+        string marker = Path.Combine(dir, name + ".current");
+        string temporary = folder + ".tmp";
+        string? previous = null;
+        try
         {
-            throw new NotSupportedException($"Unsupported file type {extension}.");
+            // Decode off the UI thread. The new path also prevents stale WinUI image/animation caches
+            // when the user replaces a file with another of the very same format.
+            await Task.Run(() => CustomArtworkImport.PrepareAsync(sourceFile, role, folder, cancellationToken), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(folder, "name.txt"), Path.GetFileName(sourceFile), cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(temporary, id, cancellationToken).ConfigureAwait(false);
+            lock (_gate)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                previous = CurrentFolder(dir, name);
+                File.Move(temporary, marker, overwrite: true);
+            }
         }
-        string dir = Path.Combine(CustomRoot, SafeName(key.ModelId));
-        Directory.CreateDirectory(dir);
-        RemoveCustomFiles(dir, role);
-        string target = Path.Combine(dir, RoleName(role) + extension.ToLowerInvariant());
-        await using (var source = File.OpenRead(sourceFile))
-        await using (var destination = File.Create(target))
+        catch
         {
-            await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+            Retire(folder);
+            if (File.Exists(temporary)) File.Delete(temporary);
+            throw;
         }
         Invalidate();
+        Retire(previous);
     }
 
-    public void ClearCustom(DeviceResourceKey key, DeviceResourceRole role)
+    public void ClearCustom(DeviceResourceKey key, DeviceResourceRole role) => ClearCustom(key, [role]);
+
+    public void ClearCustom(DeviceResourceKey key, IEnumerable<DeviceResourceRole> roles)
     {
-        string dir = Path.Combine(CustomRoot, SafeName(key.ModelId));
-        if (Directory.Exists(dir)) RemoveCustomFiles(dir, role);
-        Invalidate();
+        try
+        {
+            foreach (var role in roles)
+            {
+                string dir = CustomFolder(key);
+                string name = RoleName(role);
+                string? previous;
+                lock (_gate)
+                {
+                    previous = CurrentFolder(dir, name);
+                    string legacy = ModelFolder(key);
+                    if (dir == legacy)
+                    {
+                        foreach (var file in RoleFiles(legacy, name)) file.Delete();
+                    }
+                    else if (RoleFiles(legacy, name).Any())
+                    {
+                        Directory.CreateDirectory(dir);
+                        File.WriteAllText(Path.Combine(dir, name + ".ignore-legacy"), string.Empty);
+                    }
+                    if (previous is not null) File.Delete(Path.Combine(dir, name + ".current"));
+                }
+                Retire(previous);
+            }
+        }
+        finally { Invalidate(); }
     }
 
-    private static void RemoveCustomFiles(string dir, DeviceResourceRole role)
+    private void Retire(string? folder)
     {
-        foreach (var file in Directory.EnumerateFiles(dir, RoleName(role) + ".*")) File.Delete(file);
+        if (folder is null || !Directory.Exists(folder)) return;
+        try { Directory.Delete(folder, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A visible popup may still have the old video open. It is no longer referenced.
+            _logger.LogDebug(ex, "Old artwork is still in use");
+        }
     }
 
     public static string RoleName(DeviceResourceRole role) => role switch
@@ -240,10 +339,15 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
         DeviceResourceRole.DeviceModel => "deviceModel",
         DeviceResourceRole.DeviceAnimation => "deviceAnimation",
         DeviceResourceRole.DeviceAnimationDark => "deviceAnimationDark",
-        _ => "popupAnimation",
+        DeviceResourceRole.PopupAnimation => "popupAnimation",
+        _ => throw new ArgumentOutOfRangeException(nameof(role)),
     };
 
-    private static string SafeName(string name) => string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+    private static string SafeName(string name)
+    {
+        string safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).TrimEnd(' ', '.');
+        return safe.Length > 0 ? safe : throw new ArgumentException("Missing artwork identity.", nameof(name));
+    }
 
     public void Dispose()
     {

@@ -131,7 +131,9 @@ public sealed record PopupLayout
     /// video's own bottom edge) filling the window. Full-bleed artwork (the vertical column style,
     /// e.g. Enco X4) keeps the whole dialog.
     /// </summary>
-    public bool IsCompact => BatteryStyle == PopupBatteryStyle.Horizontal && HasVideoSegment;
+    public bool IsCompact => BatteryStyle == PopupBatteryStyle.Horizontal && (HasVideoSegment || (BudsImage is not null && BoxImage is not null && PicturesOnly));
+
+    public bool PicturesOnly { get; init; }
 
     /// <summary>
     /// The dialog height to show (dp): the full 347 dp, or for a compact layout the battery row,
@@ -230,6 +232,7 @@ public sealed record PopupLayout
             int style = Int(state, "batteryGroupStyle") ?? 0;
             var layout = new PopupLayout
             {
+                PicturesOnly = video.ValueKind != JsonValueKind.Object,
                 Background = Colour(video, "backgroundColor", "backgroundColorNight", "nightBackgroundColor"),
                 VideoFadesIn = ((Int(state, "animation") ?? 0) & 1) != 0,
                 ShowTitle = !(state.TryGetProperty("showTitleRes", out var showTitle) && showTitle.ValueKind == JsonValueKind.False),

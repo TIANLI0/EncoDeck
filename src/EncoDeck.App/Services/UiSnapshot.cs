@@ -89,6 +89,12 @@ internal static class UiSnapshot
             {
                 main.Navigate(page);
                 await Task.Delay(900);
+                if (page == "Settings" && Descendants(main.Content).OfType<Controls.CustomArtworkEditor>().FirstOrDefault() is { } editor
+                    && Descendants(editor).OfType<Expander>().FirstOrDefault() is { } homeArtwork)
+                {
+                    homeArtwork.IsExpanded = true;
+                    await Task.Delay(350);
+                }
                 if (page == "Home" && modelFile is not null && main.Content is FrameworkElement root)
                 {
                     // Verify that the animated surface blends with both navigation backgrounds.

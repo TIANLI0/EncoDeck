@@ -21,6 +21,6 @@ public sealed partial class SettingsPage : Page
     {
         // The popup reads its size and duration from the stored settings: save a slider value still waiting first.
         ViewModel.FlushPendingSettings();
-        App.Instance.Windows.ShowConnectionPopup(TimeSpan.FromSeconds(App.Instance.Host.Settings.Current.PopupDurationSeconds));
+        App.Instance.Windows.ShowConnectionPopup(TimeSpan.FromSeconds(App.Instance.Host.Settings.Current.PopupDurationSeconds), previewTheme: ActualTheme);
     }
 }

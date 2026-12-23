@@ -40,7 +40,18 @@ public sealed class DeviceResourceSync(IDeviceStateStore store, IDeviceResourceD
 
     private void Schedule(DeviceState state)
     {
-        if (state.Device is null || DeviceResourceKey.FromState(state) is not { CanDownload: true } key) return;
+        if (state.Device is null || DeviceResourceKey.FromState(state) is not { CanDownload: true } key)
+        {
+            // The selected model may only have custom artwork. Do not leave another
+            // device's download button or cache folder active alongside its imports.
+            lock (_gate)
+            {
+                if (_disposed || (_status.Key is null && _status.DeviceName == state.Device?.Name)) return;
+                _status = DeviceResourceStatus.Idle with { DeviceName = state.Device?.Name };
+            }
+            Raise();
+            return;
+        }
         bool newKey;
         lock (_gate)
         {
@@ -122,10 +133,9 @@ public sealed class DeviceResourceSync(IDeviceStateStore store, IDeviceResourceD
     /// <summary>Applies <paramref name="change"/> to the status of <paramref name="key"/>, switching the status to that key if needed.</summary>
     private void Publish(DeviceResourceKey key, Func<DeviceResourceStatus, DeviceResourceStatus> change)
     {
-        if (DeviceResourceKey.FromState(store.Current) is { CanDownload: true } active && !Same(active, key)) return;
         lock (_gate)
         {
-            if (_disposed) return;
+            if (_disposed || (_started && !Same(_status.Key, key))) return;
             var current = Same(_status.Key, key) ? _status : DeviceResourceStatus.Idle with { Key = key };
             _status = change(current);
         }

@@ -104,6 +104,9 @@ public sealed partial class DeviceModelView : UserControl
     private bool _playing;
     private XamlRoot? _root;
     public bool Loop { get; set; } = true;
+    // A swap chain can obscure a video beneath it in a layered window. Keep popup overlays
+    // on the alpha-preserving XAML bitmap path, even when they loop.
+    internal bool IsPopupForeground { get; init; }
     private ModelRotation _rotation;
     public ModelRotation RotationMode
     {
@@ -180,7 +183,7 @@ public sealed partial class DeviceModelView : UserControl
             Root.ReleasePointerCaptures();
             _motion.AutoPlay = autoplay;
         }
-        if (Loop)
+        if (Loop && !IsPopupForeground)
         {
             // Only the manual turntable should capture a pointer, claim keyboard focus or
             // advertise dragging. Leave single-play popups and interactive 3D scenes alone.
@@ -341,7 +344,7 @@ public sealed partial class DeviceModelView : UserControl
             return;
         }
         if (_rendering || _player is { IsPlaying: true }) return;
-        if (Loop && _motion.AutoPlay && _model.Frames.Count > 1)
+        if (Loop && !IsPopupForeground && _motion.AutoPlay && _model.Frames.Count > 1)
         {
             _direction = 1;
             if (_player is null)

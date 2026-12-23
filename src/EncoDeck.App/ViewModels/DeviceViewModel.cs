@@ -188,7 +188,7 @@ public sealed partial class DeviceViewModel : ObservableObject
     [ObservableProperty] public partial bool CodecIsDetailed { get; set; } = true;
     /// <summary>The tag is plain A2DP because Windows' codec log is off: clicking it offers to turn it on.</summary>
     [ObservableProperty] public partial bool CodecCanEnable { get; set; }
-    [ObservableProperty] public partial string? DeviceImagePath { get; set; }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDeviceMotion))] public partial string? DeviceImagePath { get; set; }
     [ObservableProperty] public partial string? LeftArtworkPath { get; set; }
     [ObservableProperty] public partial string? RightArtworkPath { get; set; }
     [ObservableProperty] public partial string? CaseArtworkPath { get; set; }
@@ -197,8 +197,8 @@ public sealed partial class DeviceViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDeviceMotion)), NotifyPropertyChangedFor(nameof(IsGenericMotion))] public partial string? DeviceModelPath { get; set; }
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDeviceMotion)), NotifyPropertyChangedFor(nameof(IsGenericMotion))] public partial string? DeviceMotionPath { get; set; }
     [ObservableProperty] public partial bool DeviceMotionIsVideo { get; set; }
-    [ObservableProperty] public partial string? DeviceMotionDarkPath { get; set; }
-    public bool HasDeviceMotion => DeviceModelPath is null && !HasComponentArtwork;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDeviceMotion))] public partial string? DeviceMotionDarkPath { get; set; }
+    public bool HasDeviceMotion => DeviceModelPath is null && (!HasComponentArtwork || DeviceImagePath is not null || DeviceMotionPath is not null || DeviceMotionDarkPath is not null);
     public bool IsGenericMotion => DeviceModelPath is null && DeviceMotionPath is null;
     [ObservableProperty] public partial bool HasDeviceImage { get; set; }
 
@@ -211,7 +211,7 @@ public sealed partial class DeviceViewModel : ObservableObject
     [ObservableProperty] public partial bool PopupMediaDarkIsVideo { get; set; }
 
     /// <summary>Key used to look up this device's images and animations.</summary>
-    public DeviceResourceKey? ResourceKey { get; private set; }
+    [ObservableProperty] public partial DeviceResourceKey? ResourceKey { get; private set; }
 
     [ObservableProperty] public partial bool IsNoiseAvailable { get; set; }
     [ObservableProperty] public partial bool IsNoisePending { get; set; }
@@ -476,6 +476,62 @@ public sealed partial class DeviceViewModel : ObservableObject
     /// paths never briefly flip (which would restart the stage animation).</summary>
     internal bool ArtworkPinned { get; set; }
 
+    private bool _homeDark;
+
+    internal void SetHomeTheme(bool dark)
+    {
+        if (_homeDark == dark) return;
+        _homeDark = dark;
+        if (Artwork(DeviceResourceRole.DeviceAnimationDark) is { Origin: DeviceResourceOrigin.Custom, FromDefaultVariant: false })
+            RefreshArtwork();
+    }
+
+    internal DeviceResourceFile? Artwork(DeviceResourceRole role)
+    {
+        if (ResourceKey is not { } key) return null;
+        var file = _resources.Resolve(key, role);
+        return key.Brand == "huawei" ? HuaweiArtworkPolicy.ForRole(file, role) : file;
+    }
+
+    internal void RefreshArtwork()
+    {
+        if (ArtworkPinned) return;
+        var image = Artwork(DeviceResourceRole.Device);
+        var left = Artwork(DeviceResourceRole.LeftBud);
+        var right = Artwork(DeviceResourceRole.RightBud);
+        var box = Artwork(DeviceResourceRole.Case);
+        DeviceImagePath = image?.Path ?? DeviceImages.Resolve(Profile?.ImageKey);
+        HasDeviceImage = DeviceImagePath is not null;
+        LeftArtworkPath = left?.Path;
+        RightArtworkPath = right?.Path;
+        CaseArtworkPath = box?.Path;
+
+        // An explicit Home choice wins over a downloaded turntable. A night-only choice
+        // must still leave the original model and animation available in the light theme.
+        var motion = Artwork(DeviceResourceRole.DeviceAnimation);
+        var motionDark = Artwork(DeviceResourceRole.DeviceAnimationDark);
+        if (image?.Origin == DeviceResourceOrigin.Custom)
+        {
+            if (motion?.Origin != DeviceResourceOrigin.Custom) motion = null;
+            if (motionDark?.Origin != DeviceResourceOrigin.Custom) motionDark = null;
+        }
+        var currentMotion = _homeDark ? motionDark ?? motion : motion;
+        DeviceModelPath = image?.Origin == DeviceResourceOrigin.Custom || currentMotion?.Origin == DeviceResourceOrigin.Custom
+            ? null : Artwork(DeviceResourceRole.DeviceModel)?.Path;
+        DeviceMotionIsVideo = motion?.Kind == DeviceResourceKind.Video;
+        DeviceMotionPath = motion?.Path;
+        DeviceMotionDarkPath = motionDark?.Path;
+        HasComponentArtwork = left?.Origin == DeviceResourceOrigin.Custom || right?.Origin == DeviceResourceOrigin.Custom || box?.Origin == DeviceResourceOrigin.Custom
+            || (DeviceImagePath is null && DeviceModelPath is null && currentMotion is null && (left is not null || right is not null || box is not null));
+
+        var popup = Artwork(DeviceResourceRole.PopupAnimation);
+        var popupDark = Artwork(DeviceResourceRole.PopupAnimationDark) ?? popup;
+        PopupMediaPath = popup?.Path ?? DeviceImagePath;
+        PopupMediaIsVideo = popup?.Kind == DeviceResourceKind.Video;
+        PopupMediaDarkPath = popupDark?.Path ?? DeviceImagePath;
+        PopupMediaDarkIsVideo = popupDark?.Kind == DeviceResourceKind.Video;
+    }
+
     private void Apply(DeviceState state, bool forceNotify = false)
     {
         var now = DateTimeOffset.UtcNow;
@@ -579,33 +635,7 @@ public sealed partial class DeviceViewModel : ObservableObject
         if (productId is null && profile is OppoDeviceProfile { Definition.ProductIds: [var modelProductId, ..] }) productId = modelProductId;
         ResourceKey = DeviceResourceKey.FromState(state, productId);
         IsHeadphones = profile?.Form == DeviceForm.Headphones;
-        if (!ArtworkPinned)
-        {
-            var image = ResourceKey is { } key ? _resources.Resolve(key, DeviceResourceRole.Device) : null;
-            DeviceImagePath = image?.Path ?? DeviceImages.Resolve(profile?.ImageKey);
-            LeftArtworkPath = ResourceKey is { } kl ? _resources.Resolve(kl, DeviceResourceRole.LeftBud)?.Path : null;
-            RightArtworkPath = ResourceKey is { } kr ? _resources.Resolve(kr, DeviceResourceRole.RightBud)?.Path : null;
-            CaseArtworkPath = ResourceKey is { } kc ? _resources.Resolve(kc, DeviceResourceRole.Case)?.Path : null;
-            DeviceModelPath = ResourceKey is { } km ? _resources.Resolve(km, DeviceResourceRole.DeviceModel)?.Path : null;
-            var motion = ResourceKey is { } ka ? _resources.Resolve(ka, DeviceResourceRole.DeviceAnimation) : null;
-            if (ResourceKey?.Brand == "huawei") motion = HuaweiArtworkPolicy.ForRole(motion, DeviceResourceRole.DeviceAnimation);
-            DeviceMotionIsVideo = motion?.Kind == DeviceResourceKind.Video;
-            DeviceMotionPath = motion?.Path;
-            var motionDark = ResourceKey is { } kmd ? _resources.Resolve(kmd, DeviceResourceRole.DeviceAnimationDark) : null;
-            if (ResourceKey?.Brand == "huawei") motionDark = HuaweiArtworkPolicy.ForRole(motionDark, DeviceResourceRole.DeviceAnimationDark);
-            DeviceMotionDarkPath = motionDark?.Path;
-            HasComponentArtwork = DeviceImagePath is null && DeviceModelPath is null && DeviceMotionPath is null &&
-                (LeftArtworkPath is not null || RightArtworkPath is not null || CaseArtworkPath is not null);
-            HasDeviceImage = DeviceImagePath is not null;
-            var popup = ResourceKey is { } k ? _resources.Resolve(k, DeviceResourceRole.PopupAnimation) : null;
-            if (ResourceKey?.Brand == "huawei") popup = HuaweiArtworkPolicy.ForRole(popup, DeviceResourceRole.PopupAnimation);
-            PopupMediaPath = popup?.Path ?? DeviceImagePath;
-            PopupMediaIsVideo = popup?.Kind == DeviceResourceKind.Video;
-            var popupDark = ResourceKey is { } kd ? _resources.Resolve(kd, DeviceResourceRole.PopupAnimationDark) : null;
-            if (ResourceKey?.Brand == "huawei") popupDark = HuaweiArtworkPolicy.ForRole(popupDark, DeviceResourceRole.PopupAnimationDark);
-            PopupMediaDarkPath = popupDark?.Path ?? PopupMediaPath;
-            PopupMediaDarkIsVideo = popupDark is not null ? popupDark.Kind == DeviceResourceKind.Video : PopupMediaIsVideo;
-        }
+        RefreshArtwork();
 
         foreach (var item in new[] { Left, Right, Case }) item.SetSingleBattery(IsHeadphones);
         bool batteryReady = IsReady || (state.Connection is DeviceConnectionState.UsbReceiverConnected or DeviceConnectionState.UsbHeadsetConnected && state.LastResponseAt is not null);

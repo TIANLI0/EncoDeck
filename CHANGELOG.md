@@ -8,12 +8,14 @@ This file records the user-visible changes of every EncoDeck version (Keep a Cha
 
 ### 新增
 
+- 「设置 → 自定义素材」支持为当前耳机导入弹窗图片、动画、视频或欢律弹窗包，分别预览浅色和深色效果。也可更换首页主图、动画和组件图，按项或全部还原（[#32](https://github.com/TIANLI0/EncoDeck/issues/32)）。
 - 在「关于」页的赞助弹窗中，可以通过 Fourthwall 使用 PayPal 或银行卡赞助开发者。支付宝和微信收款码继续保留。
 
 ---
 
 ### Added
 
+- Import an image, animation, video or HeyMelody pack under Settings → Custom artwork and preview the connection popup in either theme. Customize Home images and animations and reset one item or all items for the selected model ([#32](https://github.com/TIANLI0/EncoDeck/issues/32)).
 - You can now use PayPal or a card through Fourthwall in the Sponsor menu on the About page. Alipay and WeChat Pay remain available.
 
 ## [1.19.1] - 2026-12-19 · Enco X4 降噪与首页动画 / Enco X4 noise control and Home animations

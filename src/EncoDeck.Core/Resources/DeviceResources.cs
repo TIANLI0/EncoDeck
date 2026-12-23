@@ -44,7 +44,11 @@ public enum DeviceResourceOrigin
     BundledPack,
 }
 
-public sealed record DeviceResourceFile(string Path, DeviceResourceKind Kind, DeviceResourceOrigin Origin, string? PackName, bool RepresentativeArtwork = false);
+public sealed record DeviceResourceFile(string Path, DeviceResourceKind Kind, DeviceResourceOrigin Origin, string? PackName, bool RepresentativeArtwork = false)
+{
+    /// <summary>The default custom import also supplies this theme. Reset it at the default slot.</summary>
+    public bool FromDefaultVariant { get; init; }
+}
 
 /// <summary>Identifies the device a resource is for. Colour variants fall back to the default colour.</summary>
 public sealed record DeviceResourceKey(string ModelId, uint? ProductId, int? ColorId, string? DeviceName = null, string? ModelName = null)
@@ -52,7 +56,7 @@ public sealed record DeviceResourceKey(string ModelId, uint? ProductId, int? Col
     public string ProductIdText => ProductId is { } pid ? pid.ToString("X6") : string.Empty;
     public string Brand => ModelId.Split('-', ':')[0].ToLowerInvariant();
     // USB receiver profiles ("<brand>-usb-<model>") never carry an OPLUS product ID, whatever the brand.
-    public bool UsesOplusId => Brand is not ("vivo" or "iqoo" or "huawei" or "honor" or "earfun" or "xiaomi" or "redmi" or "edifier" or "realme" or "dizo" or "sony" or "akg" or "moondrop" or "sennheiser" or "dareu" or "rapoo" or "mchose" or "razer"
+    public bool UsesOplusId => Brand is not ("local" or "vivo" or "iqoo" or "huawei" or "honor" or "earfun" or "xiaomi" or "redmi" or "edifier" or "realme" or "dizo" or "sony" or "akg" or "moondrop" or "sennheiser" or "dareu" or "rapoo" or "mchose" or "razer"
         // No artwork source for these brands yet: cache identity only, never downloaded.
         or "samsung" or "google" or "bose" or "nothing")
         && !ModelId.Contains("-usb-", StringComparison.Ordinal);
@@ -70,7 +74,9 @@ public sealed record DeviceResourceKey(string ModelId, uint? ProductId, int? Col
         if (state.Device is null) return null;
         uint? productId = state.ProductId ?? fallbackProductId;
         string? modelId = state.Profile?.ModelId ?? (productId is { } pid ? $"oppo-{pid:X6}" : null);
-        if (modelId is null) return null;
+        // A selected Bluetooth device can have no protocol profile and no online catalogue entry.
+        // Use the same name-based identity as family profiles, without scheduling a download.
+        if (modelId is null) return new DeviceResourceKey("local", null, null, state.Device.Name);
         if (state.Profile?.DisplayName.StartsWith("realme ", StringComparison.OrdinalIgnoreCase) == true && !modelId.StartsWith("realme-", StringComparison.Ordinal)) modelId = "realme-" + modelId;
         if (state.Profile?.DisplayName.StartsWith("DIZO ", StringComparison.OrdinalIgnoreCase) == true && !modelId.StartsWith("dizo-", StringComparison.Ordinal)) modelId = "dizo-" + modelId;
         var key = new DeviceResourceKey(modelId, productId, state.ColorId);

@@ -6,6 +6,7 @@ using System.Globalization;
 using EncoDeck.App.Controls;
 using EncoDeck.App.Services;
 using EncoDeck.App.ViewModels;
+using EncoDeck.Core.Resources;
 using EncoDeck.Platform.Media;
 using EncoDeck.Platform.Resources;
 using EncoDeck.Platform.Shell;
@@ -72,7 +73,7 @@ public sealed partial class ConnectionPopupWindow : Window
     private bool _closing;
     private bool _finished;
     private bool _huawei;
-    private bool _headphones;
+    private bool _productCard;
     private bool _huaweiPick;
     private double _huaweiHeight;
     private double _huaweiTextDelay;
@@ -124,7 +125,7 @@ public sealed partial class ConnectionPopupWindow : Window
     internal string DiagnosticState =>
         $"video={_videoPath is not null} pipeline={_video?.Player?.Pipeline} size={_video?.Player?.Width}x{_video?.Player?.Height} " +
         $"frames={_video?.Player?.FramesPublished} last={_video?.Player?.LastFrameTime?.TotalMilliseconds} holding={_video?.Player?.IsHolding} " +
-        $"headphones={_headphones} headphoneMedia=[{HeadphonePicture.DiagnosticState}] huawei={_huawei} pick={_huaweiPick} huaweiMedia=[{HuaweiPicture.DiagnosticState}] style={_layout.BatteryStyle} videoVisible={_arrangement?.VideoVisible} images={_arrangement?.ImagesVisible} foreground=[{_foreground?.DiagnosticState ?? "-"}] " +
+        $"headphones={ViewModel.IsHeadphones} productCard={_productCard} headphoneMedia=[{ProductPicture.DiagnosticState}] huawei={_huawei} pick={_huaweiPick} huaweiMedia=[{HuaweiPicture.DiagnosticState}] style={_layout.BatteryStyle} videoVisible={_arrangement?.VideoVisible} images={_arrangement?.ImagesVisible} foreground=[{_foreground?.DiagnosticState ?? "-"}] " +
         $"groups=[{string.Join("; ", _arrangement?.Groups.Select(g => $"{g.Group}:{g.Image}:{string.Join(",", g.Slots.Select(x => $"{x.Slot}={x.Battery}"))}") ?? [])}] " +
         $"column=[{string.Join(",", _arrangement?.Column ?? [])}] title={(TitleText.Visibility == Visibility.Visible ? TitleText.Text : "-")} shown={_shown:0.##} dialog={Scaled.Height:0.#} compact={Picture.DiagnosticState} topmost={WindowInterop.IsTopmost(this)} bounds={_bounds}";
 
@@ -153,7 +154,7 @@ public sealed partial class ConnectionPopupWindow : Window
         (double width, double height) = _timeline is null ? (CardWidth, CardHeight) : (VideoWidth, VideoWidth * dialogHeight / PopupLayout.Width);
         (Scaled.Width, Scaled.Height) = _timeline is null ? (CardWidth, CardHeight) : (PopupLayout.Width, dialogHeight);
         if (_huawei) { width = CardWidth; height = _huaweiHeight; Scaled.Width = width; Scaled.Height = height; }
-        if (_headphones) { width = 320; height = 340; Scaled.Width = width; Scaled.Height = height; }
+        if (_productCard) { width = 320; height = 340; Scaled.Width = width; Scaled.Height = height; }
         int pixelWidth = (int)Math.Ceiling(width * scale);
         int pixelHeight = (int)Math.Ceiling(height * scale);
         // An explicit placement (diagnostics) gives the position; the size is always the layout's.
@@ -248,27 +249,31 @@ public sealed partial class ConnectionPopupWindow : Window
         bool dark = IsDark;
         string? path = MediaOverride ?? (dark ? ViewModel.PopupMediaDarkPath : ViewModel.PopupMediaPath);
         bool isVideo = MediaOverride is not null
-            ? string.Equals(Path.GetExtension(MediaOverride), ".mp4", StringComparison.OrdinalIgnoreCase)
+            ? IDeviceResourceProvider.KindOf(MediaOverride) == DeviceResourceKind.Video
             : dark ? ViewModel.PopupMediaDarkIsVideo : ViewModel.PopupMediaIsVideo;
 
         if (isVideo && path is not null && path.Contains(".reconnect.", StringComparison.OrdinalIgnoreCase) && ConfigureHuawei(path)) return;
 
-        if (ViewModel.IsHeadphones && !isVideo)
+        bool custom = MediaOverride is null && ViewModel.Artwork(dark ? DeviceResourceRole.PopupAnimationDark : DeviceResourceRole.PopupAnimation)
+            ?.Origin == DeviceResourceOrigin.Custom;
+        bool standalone = custom && path is not null && PopupTimeline.FindConfigFor(path) is null;
+        if (standalone || (ViewModel.IsHeadphones && !isVideo))
         {
-            _headphones = true;
-            HeadphonePicture.LoopVideo = false;
-            HeadphonePicture.FallbackPath = ViewModel.DeviceImagePath;
-            HeadphonePicture.SourcePath = path ?? ViewModel.DeviceImagePath;
-            HeadphoneCard.Visibility = Visibility.Visible;
+            _productCard = true;
+            ProductPicture.LoopVideo = false;
+            ProductPicture.IsVideo = isVideo;
+            ProductPicture.FallbackPath = ViewModel.DeviceImagePath;
+            ProductPicture.SourcePath = path ?? ViewModel.DeviceImagePath;
+            ProductCard.Visibility = Visibility.Visible;
             return;
         }
 
-        if (isVideo && path is not null && File.Exists(path) && !path.Contains(".reconnect.", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".alpha-right.mp4", StringComparison.OrdinalIgnoreCase))
+        if ((isVideo || custom) && path is not null && File.Exists(path) && !path.Contains(".reconnect.", StringComparison.OrdinalIgnoreCase) && !path.EndsWith(".alpha-right.mp4", StringComparison.OrdinalIgnoreCase))
         {
             _timeline = PopupTimeline.TryReadFor(path) ?? PopupTimeline.Default with { CloseDelay = _fallbackDuration };
             _layout = PopupLayout.TryReadFor(path) ?? PopupLayout.Default;
             _packRoot = PopupTimeline.FindConfigFor(path) is { } config ? Path.GetDirectoryName(config) : null;
-            _videoPath = path;
+            _videoPath = isVideo ? path : null;
             OfficialLayout.Visibility = Visibility.Visible;
             Card.Visibility = Visibility.Collapsed;
             ApplyOfficialLayout();
@@ -287,11 +292,11 @@ public sealed partial class ConnectionPopupWindow : Window
     private void ConfigureCompactArtwork(string? path)
     {
         Picture.LoopVideo = false;
-        Picture.IsVideo = Path.GetExtension(path ?? string.Empty).Equals(".mp4", StringComparison.OrdinalIgnoreCase);
+        Picture.IsVideo = path is not null && IDeviceResourceProvider.KindOf(path) == DeviceResourceKind.Video;
         Picture.IsHeadphones = ViewModel.IsHeadphones;
         Picture.FallbackPath = ViewModel.DeviceImagePath;
         Picture.SourcePath = path;
-        bool components = ViewModel.DeviceImagePath is null && !Picture.IsVideo && Path.GetExtension(path ?? string.Empty).ToLowerInvariant() is not (".json" or ".webp") && !ViewModel.IsHeadphones
+        bool components = path is null && ViewModel.DeviceImagePath is null && !ViewModel.IsHeadphones
             && ViewModel.LeftArtworkPath is not null && ViewModel.RightArtworkPath is not null && ViewModel.CaseArtworkPath is not null;
         ComponentArt.Visibility = components ? Visibility.Visible : Visibility.Collapsed;
         Picture.Visibility = components ? Visibility.Collapsed : Visibility.Visible;
@@ -351,7 +356,7 @@ public sealed partial class ConnectionPopupWindow : Window
 
     private void OnArtworkChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_closing || _finished || MediaOverride is not null || (!_headphones && Card.Visibility != Visibility.Visible)) return;
+        if (_closing || _finished || MediaOverride is not null || (!_productCard && Card.Visibility != Visibility.Visible)) return;
         if (e.PropertyName is not (nameof(DeviceViewModel.DeviceImagePath) or nameof(DeviceViewModel.PopupMediaPath)
             or nameof(DeviceViewModel.PopupMediaDarkPath) or nameof(DeviceViewModel.PopupMediaIsVideo) or nameof(DeviceViewModel.PopupMediaDarkIsVideo)
             or nameof(DeviceViewModel.LeftArtworkPath) or nameof(DeviceViewModel.RightArtworkPath) or nameof(DeviceViewModel.CaseArtworkPath))) return;
@@ -359,10 +364,10 @@ public sealed partial class ConnectionPopupWindow : Window
         // video layouts with their own timing are selected on the next connection.
         var path = IsDark ? ViewModel.PopupMediaDarkPath : ViewModel.PopupMediaPath;
         bool video = IsDark ? ViewModel.PopupMediaDarkIsVideo : ViewModel.PopupMediaIsVideo;
-        if (_headphones)
+        if (_productCard)
         {
-            HeadphonePicture.FallbackPath = ViewModel.DeviceImagePath;
-            HeadphonePicture.SourcePath = video ? ViewModel.DeviceImagePath : path ?? ViewModel.DeviceImagePath;
+            ProductPicture.FallbackPath = ViewModel.DeviceImagePath;
+            ProductPicture.SourcePath = video && !ProductPicture.IsVideo ? ViewModel.DeviceImagePath : path ?? ViewModel.DeviceImagePath;
             return;
         }
         ConfigureCompactArtwork(video && !(path?.Contains(".reconnect.", StringComparison.OrdinalIgnoreCase) ?? false) && !(path?.EndsWith(".alpha-right.mp4", StringComparison.OrdinalIgnoreCase) ?? false) ? ViewModel.DeviceImagePath : path);
@@ -583,13 +588,15 @@ public sealed partial class ConnectionPopupWindow : Window
         var rect = PopupLayout.ForegroundRect;
         var foreground = new DeviceModelView
         {
+            IsPopupForeground = true,
+            ImagePath = file,
             Width = rect.Width,
             Height = rect.Height,
             Opacity = 0,
             IsHitTestVisible = false,
             IsTabStop = false,
         };
-        foreground.ModelAvailabilityChanged += (_, available) => foreground.Opacity = available ? 1 : 0;
+        foreground.ModelAvailabilityChanged += (_, _) => foreground.Opacity = 1;
         Canvas.SetLeft(foreground, rect.X);
         Canvas.SetTop(foreground, rect.Y);
         foreground.ModelPath = file;
@@ -908,7 +915,7 @@ public sealed partial class ConnectionPopupWindow : Window
         _video?.Stop();
         _video = null;
         Picture.Stop();
-        HeadphonePicture.Stop();
+        ProductPicture.Stop();
         HuaweiPicture.Stop();
     }
 
@@ -920,6 +927,7 @@ public sealed partial class ConnectionPopupWindow : Window
         if (_passThrough || _closing) return;
         _hovered = true;
         Picture.Pause();
+        if (_productCard) ProductPicture.Pause();
         _closeTimer?.Stop();
         if (_timeline is not null) OfficialClose.Visibility = Visibility.Visible;
     }
@@ -929,6 +937,7 @@ public sealed partial class ConnectionPopupWindow : Window
         if (_passThrough || _closing) return;
         _hovered = false;
         Picture.Resume();
+        if (_productCard) ProductPicture.Resume();
         OfficialClose.Visibility = Visibility.Collapsed;
         if (!_closing) StartCloseTimer();
     }

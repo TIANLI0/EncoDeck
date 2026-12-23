@@ -97,6 +97,14 @@ This is the *range of implemented features*: not every earbud supports all of th
 - The home page shows a picture or model of your device. Pre-rendered models can be dragged left and right; models with `.vfxms` support can be rotated, zoomed and reset in real time.
 - Device artwork is fetched per model and color, then cached locally for reuse. Headphones without a manufacturer animation keep a static product image; only the popup window animates in and out.
 
+**Custom popups and Home artwork**
+
+1. Select your headphones in Devices. Under **Settings → Custom artwork**, check the device name and select **Import** next to **Connection popup**. Choose an image, video, self-contained Lottie JSON or HeyMelody popup ZIP. For an unpacked HeyMelody pack, choose `config.json` and keep the adjacent `res` folder in place.
+2. EncoDeck previews the result immediately. The default applies to both themes and uses a night variant if the pack includes one. Use **Connection popup · Dark** for a separate override. The two preview buttons show light and dark modes independently.
+3. Expand **Home images and animations** to change the main image, animations, earbuds and case. Reset one item or everything for this model. Imports stay on this PC and take priority over online artwork, even after a new download.
+
+The file limit is 64 MB per import. Supported formats include PNG, JPEG, BMP, GIF, WebP and locally decodable MP4, M4V, MOV and WebM videos. Popup videos always play silently.
+
 *The connection popup fires when the earbuds establish a Bluetooth connection; BLE lid-open detection (popping up when you open the case nearby) is not implemented yet.*
 
 ## Compatibility

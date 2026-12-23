@@ -278,7 +278,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var key = status.Key;
         ArtworkDevice = key is { ProductId: { } pid, ColorId: { } color }
             ? Loc.Format("Artwork_Device", string.IsNullOrWhiteSpace(status.DeviceName) ? key.ModelId : status.DeviceName, pid.ToString("X6", CultureInfo.InvariantCulture), color)
-            : key is { CanDownload: true } ? key.ModelName ?? status.DeviceName ?? key.ModelId : Loc.Get("Artwork_NoDevice");
+            : key is { CanDownload: true } ? key.ModelName ?? status.DeviceName ?? key.ModelId : status.DeviceName ?? Loc.Get("Artwork_NoDevice");
         ArtworkStatus = status.Stage switch
         {
             ResourceSyncStage.Checking => Loc.Get("Artwork_Checking"),
@@ -297,7 +297,8 @@ public sealed partial class SettingsViewModel : ObservableObject
                 ResourceSyncFailure.Storage => "Artwork_Error_Storage",
                 _ => "Artwork_Error_Other",
             }) + (status.Failure != ResourceSyncFailure.NotAvailable && status.Cache is not null ? " " + Loc.Get("Artwork_KeepingCache") : string.Empty),
-            _ => key is null ? string.Empty : status.Cache is null ? Loc.Get("Artwork_NotDownloaded") : Loc.Get("Artwork_Cached"),
+            _ => key is null ? (status.DeviceName is null ? string.Empty : Loc.Get("Artwork_Error_NotAvailable"))
+                : status.Cache is null ? Loc.Get("Artwork_NotDownloaded") : Loc.Get("Artwork_Cached"),
         };
         IsArtworkRunning = status.IsRunning;
         IsArtworkProgressIndeterminate = !(status.Stage == ResourceSyncStage.Downloading && status.Total is > 0);

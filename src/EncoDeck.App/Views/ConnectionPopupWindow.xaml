@@ -19,7 +19,9 @@
         <!-- The whole pop-up scales with the user's size setting. -->
         <Viewbox Stretch="Fill">
             <Grid x:Name="Scaled">
-                <Grid x:Name="HeadphoneCard" Padding="24,18,24,20" RowSpacing="10" Visibility="Collapsed">
+                <!-- Standalone custom media has no safe text area. Keep the image at its original aspect
+                     ratio and place the device name and battery readouts outside it. -->
+                <Grid x:Name="ProductCard" Padding="24,18,24,20" RowSpacing="10" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -35,8 +37,14 @@
                             <controls:FluentIcon Symbol="dismiss" FontSize="10" />
                         </Button>
                     </Grid>
-                    <controls:DeviceMedia x:Name="HeadphonePicture" Grid.Row="1" IsHeadphones="True" Margin="10,0" IsHitTestVisible="False" />
-                    <controls:HeadphoneBattery Grid.Row="2" Item="{x:Bind ViewModel.Left}" />
+                    <controls:DeviceMedia x:Name="ProductPicture" Grid.Row="1" IsHeadphones="{x:Bind ViewModel.IsHeadphones, Mode=OneWay}" Margin="10,0" IsHitTestVisible="False" />
+                    <controls:HeadphoneBattery Grid.Row="2" Item="{x:Bind ViewModel.Left}" Visibility="{x:Bind services:Ui.Visible(ViewModel.IsHeadphones), Mode=OneWay}" />
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Spacing="30"
+                                Visibility="{x:Bind services:Ui.Collapsed(ViewModel.IsHeadphones), Mode=OneWay}">
+                        <controls:BatteryIndicator MinWidth="44" Item="{x:Bind ViewModel.Left}" GlyphSize="18" LevelFontSize="15" />
+                        <controls:BatteryIndicator MinWidth="44" Item="{x:Bind ViewModel.Right}" Visibility="{x:Bind ViewModel.Right.IsVisible, Mode=OneWay}" GlyphSize="18" LevelFontSize="15" />
+                        <controls:BatteryIndicator MinWidth="44" Item="{x:Bind ViewModel.Case}" Visibility="{x:Bind ViewModel.Case.IsVisible, Mode=OneWay}" GlyphSize="18" LevelFontSize="15" />
+                    </StackPanel>
                 </Grid>
                 <Grid x:Name="HuaweiLayout" Visibility="Collapsed">
                     <controls:DeviceMedia x:Name="HuaweiPicture" IsHitTestVisible="False" />

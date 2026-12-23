@@ -25,11 +25,13 @@ public sealed partial class HomePage : Page
     {
         InitializeComponent();
         AutomationProperties.SetName(Model, Loc.Get("Home_Model_Name"));
+        ActualThemeChanged += (_, _) => ViewModel.SetHomeTheme(ActualTheme == ElementTheme.Dark);
         _ = new LowBatteryStates(this, "Left") { Item = ViewModel.Left };
         _ = new LowBatteryStates(this, "Right") { Item = ViewModel.Right };
         _ = new LowBatteryStates(this, "Case") { Item = ViewModel.Case };
         Loaded += (_, _) =>
         {
+            ViewModel.SetHomeTheme(ActualTheme == ElementTheme.Dark);
             Features.Changed += OnFeaturesChanged;
             App.Instance.Host.Devices.KnownDevicesChanged += OnKnownDevicesChanged;
             Sync();

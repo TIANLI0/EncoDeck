@@ -94,6 +94,27 @@ public sealed class DeviceResourceSyncTests
     }
 
     [Fact]
+    public async Task SwitchingToALocalOnlyDevice_ClearsThePreviousDownloadAndIgnoresLateCompletion()
+    {
+        var store = new DeviceStateStore();
+        var download = new Downloader();
+        await using var sync = new DeviceResourceSync(store, download, NullLogger<DeviceResourceSync>.Instance);
+        sync.Start();
+        var device = new DeviceIdentity("first", "First earbuds", new BluetoothAddress(0));
+        store.Reset(DeviceState.Empty with { Device = device, ProductId = 0x06EC10, ColorId = 1 });
+        await download.Started.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var pending = sync.RefreshAsync(sync.Status.Key!);
+        store.Reset(DeviceState.Empty with { Device = new DeviceIdentity("second", "Second earbuds", new BluetoothAddress(0)) });
+        download.Complete.SetResult(new ResourceDownloadResult(3, "cache", false));
+        await pending;
+        Assert.Null(sync.Status.Key);
+        Assert.Null(sync.Status.Cache);
+        Assert.False(sync.Status.IsRunning);
+        Assert.Equal("Second earbuds", sync.Status.DeviceName);
+        Assert.Equal(1, download.Calls);
+    }
+
+    [Fact]
     public async Task PreviousDeviceCompletionCannotReplaceTheActiveArtworkStatus()
     {
         var store = new DeviceStateStore();

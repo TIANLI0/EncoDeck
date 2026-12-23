@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using EncoDeck.Core.Resources;
 using EncoDeck.Platform.Media;
 using EncoDeck.Platform.Shell;
 using CommunityToolkit.WinUI.Lottie;
@@ -73,10 +74,10 @@ public sealed partial class DeviceMedia : UserControl
         {
             _webpAvailable = available;
             if (available) return;
-            if (Path.GetExtension(SourcePath ?? "").Equals(".webp", StringComparison.OrdinalIgnoreCase))
+            if (_webpPath is not null)
             {
                 WebpAnimation.Visibility = Visibility.Collapsed;
-                Still.SourcePath = FallbackPath ?? SourcePath;
+                Still.SourcePath = _webpPath;
                 Still.Visibility = Visibility.Visible;
                 _fallback = true;
                 StartFallback();
@@ -109,7 +110,9 @@ public sealed partial class DeviceMedia : UserControl
     {
         _fallback = false;
         StopFallback();
-        if (SourcePath is { Length: > 0 } webpPath && Path.GetExtension(webpPath).Equals(".webp", StringComparison.OrdinalIgnoreCase))
+        bool useDark = ActualTheme == ElementTheme.Dark && !string.IsNullOrEmpty(DarkSourcePath) && File.Exists(DarkSourcePath);
+        string? source = useDark ? DarkSourcePath : SourcePath;
+        if (source is { Length: > 0 } webpPath && Path.GetExtension(webpPath).Equals(".webp", StringComparison.OrdinalIgnoreCase))
         {
             ReleaseVideo(); ReleaseAnimation();
             if (_webpPath != webpPath) { _webpPath = webpPath; _webpAvailable = null; }
@@ -117,11 +120,11 @@ public sealed partial class DeviceMedia : UserControl
             WebpAnimation.ModelPath = webpPath;
             WebpAnimation.Visibility = _webpAvailable == false ? Visibility.Collapsed : Visibility.Visible;
             Still.Visibility = _webpAvailable == false ? Visibility.Visible : Visibility.Collapsed;
-            if (_webpAvailable == false) { Still.SourcePath = FallbackPath ?? webpPath; _fallback = true; StartFallback(); }
+            if (_webpAvailable == false) { Still.SourcePath = webpPath; _fallback = true; StartFallback(); }
             return;
         }
         ReleaseWebp();
-        if (SourcePath is { Length: > 0 } animationPath && Path.GetExtension(animationPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
+        if (source is { Length: > 0 } animationPath && Path.GetExtension(animationPath).Equals(".json", StringComparison.OrdinalIgnoreCase))
         {
             ReleaseVideo();
             Still.SourcePath = FallbackPath;
@@ -131,14 +134,13 @@ public sealed partial class DeviceMedia : UserControl
             return;
         }
         ReleaseAnimation();
-        string? videoPath = ActualTheme == ElementTheme.Dark && !string.IsNullOrEmpty(DarkSourcePath) && File.Exists(DarkSourcePath) ? DarkSourcePath : SourcePath;
         if (ActualTheme == ElementTheme.Dark && SourcePath?.EndsWith(".device-once.mp4", StringComparison.OrdinalIgnoreCase) == true
-            && (string.IsNullOrEmpty(DarkSourcePath) || !File.Exists(DarkSourcePath)))
+            && !useDark)
         {
             ReleaseVideo(); Still.SourcePath = FallbackPath; Still.Visibility = Visibility.Visible;
             _fallback = true; StartFallback(); return;
         }
-        if (IsVideo && videoPath is { Length: > 0 } path && File.Exists(path))
+        if (source is { Length: > 0 } path && (useDark ? IDeviceResourceProvider.KindOf(path) == DeviceResourceKind.Video : IsVideo) && File.Exists(path))
         {
             Video.Visibility = Visibility.Visible;
             Still.Visibility = Visibility.Collapsed;
@@ -153,7 +155,7 @@ public sealed partial class DeviceMedia : UserControl
         {
             ReleaseVideo();
             // Compiled XAML bindings normalize a null string to "".
-            Still.SourcePath = string.IsNullOrEmpty(SourcePath) ? FallbackPath : SourcePath;
+            Still.SourcePath = string.IsNullOrEmpty(source) ? FallbackPath : source;
             Still.Visibility = Visibility.Visible;
             _fallback = true;
             StartFallback();

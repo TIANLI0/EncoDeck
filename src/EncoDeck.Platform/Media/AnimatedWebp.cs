@@ -98,6 +98,7 @@ public sealed class AnimatedWebp
         {
             if (chunks.Slice(pos, 4).SequenceEqual(tag)) return true;
             uint size = BinaryPrimitives.ReadUInt32LittleEndian(chunks[(pos + 4)..]);
+            if (size > chunks.Length - pos - 8) return false;
             pos += 8 + (int)size + (int)(size & 1);
         }
         return false;

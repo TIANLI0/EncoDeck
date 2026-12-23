@@ -5,8 +5,10 @@ using System.Text.Json;
 using EncoDeck.App.Views;
 using EncoDeck.Core.Devices;
 using EncoDeck.Core.Privacy;
+using EncoDeck.Core.Resources;
 using EncoDeck.Core.State;
 using EncoDeck.Platform.Shell;
+using EncoDeck.Protocol.Oppo.Models;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Windows.Graphics.Imaging;
@@ -54,7 +56,9 @@ internal static class PopupPreview
         var result = new Dictionary<string, object?> { ["video"] = video, ["theme"] = dark ? "dark" : "light" };
         try
         {
-            var host = AppHost.Create(Path.Combine(outDir, "logs"));
+            // Exercise the Settings import path in a self-contained diagnostic profile.
+            bool import = args.Contains("--import", StringComparer.OrdinalIgnoreCase);
+            var host = AppHost.Create(Path.Combine(outDir, "logs"), import ? Path.Combine(outDir, "state") : null);
             app.SetHostForDiagnostics(host);
             var now = DateTimeOffset.UtcNow;
             Observed<BatteryReading>? Level(int level) => level > 0 ? Observed.From(new BatteryReading(level, false), now, StateSource.QueryResponse) : null;
@@ -62,10 +66,20 @@ internal static class PopupPreview
             host.Store.Reset(DeviceState.Empty with
             {
                 Device = new DeviceIdentity("preview", name, new BluetoothAddress(0)),
+                Profile = import ? new OppoDeviceProfile(OppoModels.EncoX4) : null,
+                ProductId = import ? 0x06EC10u : null,
+                ColorId = import ? 1 : null,
                 Connection = DeviceConnectionState.ControlReady,
                 Battery = new BatteryStatus(Level(levels[0]), Level(levels[1]), Level(levels[2])),
             });
             app.CreateViewModelsForDiagnostics(dispatcher);
+            if (import)
+            {
+                var role = dark ? DeviceResourceRole.PopupAnimationDark : DeviceResourceRole.PopupAnimation;
+                await host.Resources.SetCustomAsync(app.Device.ResourceKey!, role, video);
+                app.Device.RefreshArtwork();
+                result["imported"] = app.Device.Artwork(role)?.Path;
+            }
             await Task.Delay(300);
             UiSnapshot.ApplyArtworkDirectory(app, Value("--artwork-dir"));
 
@@ -78,7 +92,7 @@ internal static class PopupPreview
                 ? new PixelRect(-24000, -24000, (int)Math.Ceiling(ConnectionPopupWindow.VideoWidth * scale), (int)Math.Ceiling(ConnectionPopupWindow.VideoHeight * scale))
                 : null;
 
-            var popup = new ConnectionPopupWindow(TimeSpan.FromSeconds(8), passThrough: false) { MediaOverride = video };
+            var popup = new ConnectionPopupWindow(TimeSpan.FromSeconds(8), passThrough: false) { MediaOverride = import ? null : video };
             if (popup.Content is FrameworkElement root) root.RequestedTheme = dark ? ElementTheme.Dark : ElementTheme.Light;
             bool dismissed = false;
             popup.Dismissed += (_, _) => dismissed = true;

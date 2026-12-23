@@ -33,7 +33,7 @@ public sealed class EncoApiResourceClient(HttpClient http, string cacheRoot, Act
 {
     public static Uri DefaultApi { get; } = new("https://encoapi.tianli0.top/");
     private readonly Uri _api = apiBase ?? DefaultApi;
-    private const long MaxArchive = 64L * 1024 * 1024;
+    internal const long MaxArchive = 64L * 1024 * 1024;
     private const long MaxExtracted = 384L * 1024 * 1024;
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromHours(24);
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -358,7 +358,7 @@ public sealed class EncoApiResourceClient(HttpClient http, string cacheRoot, Act
         && !Path.IsPathRooted(path) && !path.Any(c => c is '\\' or ':' || char.IsControl(c))
         && !path.Split('/').Any(part => part is ".." or ".");
 
-    private static string Within(string root, string relative)
+    internal static string Within(string root, string relative)
     {
         if (!SafeRelativePath(relative.TrimEnd('/'))) throw new InvalidDataException("Unsafe resource path.");
         string path = Path.GetFullPath(Path.Combine(root, relative));

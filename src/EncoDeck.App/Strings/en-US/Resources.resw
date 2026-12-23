@@ -465,7 +465,33 @@
   <data name="Home_DeviceNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="Home_DeviceDisconnect_Title" xml:space="preserve"><value>Disconnect “{0}”?</value></data>
   <data name="Home_DeviceDisconnect_Message" xml:space="preserve"><value>The earbuds disconnect from this device. You can connect it again here.</value></data>
-  <data name="Settings_Artwork.Text" xml:space="preserve"><value>Device artwork</value></data>
+  <data name="CustomArt_Title.Text" xml:space="preserve"><value>Custom artwork</value></data>
+  <data name="CustomArt_Hint" xml:space="preserve"><value>{0} · Import an image, video, Lottie JSON or HeyMelody ZIP for the popup. A preview opens after import.</value></data>
+  <data name="CustomArt_ChooseDevice" xml:space="preserve"><value>Select headphones in Devices to customize the popup and Home artwork.</value></data>
+  <data name="CustomArt_Popup" xml:space="preserve"><value>Connection popup</value></data>
+  <data name="CustomArt_PopupDark" xml:space="preserve"><value>Connection popup · Dark</value></data>
+  <data name="CustomArt_Home.Header" xml:space="preserve"><value>Home images and animations</value></data>
+  <data name="CustomArt_Device" xml:space="preserve"><value>Main image</value></data>
+  <data name="CustomArt_Motion" xml:space="preserve"><value>Home animation</value></data>
+  <data name="CustomArt_MotionDark" xml:space="preserve"><value>Home animation · Dark</value></data>
+  <data name="CustomArt_Open.Content" xml:space="preserve"><value>Open custom folder</value></data>
+  <data name="CustomArt_ResetAll.Content" xml:space="preserve"><value>Reset all</value></data>
+  <data name="CustomArt_Preview" xml:space="preserve"><value>Preview</value></data>
+  <data name="CustomArt_Import" xml:space="preserve"><value>Import…</value></data>
+  <data name="CustomArt_Reset" xml:space="preserve"><value>Reset</value></data>
+  <data name="CustomArt_Inherited" xml:space="preserve"><value>Uses the default custom import</value></data>
+  <data name="CustomArt_Local" xml:space="preserve"><value>Custom · {0}</value></data>
+  <data name="CustomArt_Online" xml:space="preserve"><value>Official artwork</value></data>
+  <data name="CustomArt_Pack" xml:space="preserve"><value>Local artwork pack</value></data>
+  <data name="CustomArt_FollowDefault" xml:space="preserve"><value>Uses the default artwork</value></data>
+  <data name="CustomArt_Default" xml:space="preserve"><value>Default</value></data>
+  <data name="CustomArt_ResetTitle" xml:space="preserve"><value>Reset all custom artwork?</value></data>
+  <data name="CustomArt_ResetMessage" xml:space="preserve"><value>Remove the custom popups, images and animations for {0} and restore the defaults. Your original files and downloaded cache will be kept.</value></data>
+  <data name="CustomArt_Imported" xml:space="preserve"><value>Artwork applied to the selected headphones.</value></data>
+  <data name="CustomArt_Restored" xml:space="preserve"><value>Default artwork restored.</value></data>
+  <data name="CustomArt_Invalid" xml:space="preserve"><value>The previous artwork was kept. Choose a playable file up to 64 MB, a self-contained Lottie animation or a HeyMelody popup pack with config.json.</value></data>
+  <data name="CustomArt_Failed" xml:space="preserve"><value>Could not access the artwork. Check the file, available space and folder permissions.</value></data>
+  <data name="Settings_Artwork.Text" xml:space="preserve"><value>Online device artwork</value></data>
   <data name="Settings_ArtworkOpenFolder.Content" xml:space="preserve"><value>Open cache folder</value></data>
   <data name="Settings_ArtworkRedownload.Content" xml:space="preserve"><value>Download again</value></data>
   <data name="Settings_ArtworkUpdated.Header" xml:space="preserve"><value>Last updated</value></data>
@@ -473,7 +499,7 @@
   <data name="Settings_ArtworkSource.Header" xml:space="preserve"><value>Source</value></data>
   <data name="Settings_ArtworkSource.Description" xml:space="preserve"><value>A community service.</value></data>
   <data name="Artwork_Device" xml:space="preserve"><value>{0} · product ID {1} · color {2}</value></data>
-  <data name="Artwork_NoDevice" xml:space="preserve"><value>No earbuds identified yet</value></data>
+  <data name="Artwork_NoDevice" xml:space="preserve"><value>No device artwork available to download</value></data>
   <data name="Artwork_Checking" xml:space="preserve"><value>Checking for artwork…</value></data>
   <data name="Artwork_Downloading" xml:space="preserve"><value>Downloading package {0} of {1}…</value></data>
   <data name="Artwork_DownloadingBytes" xml:space="preserve"><value>Downloading package {0} of {1} ({2} of {3})</value></data>
@@ -481,11 +507,11 @@
   <data name="Artwork_Completed" xml:space="preserve"><value>Artwork updated.</value></data>
   <data name="Artwork_UpToDate" xml:space="preserve"><value>Artwork is up to date.</value></data>
   <data name="Artwork_Cached" xml:space="preserve"><value>Using the cached artwork.</value></data>
-  <data name="Artwork_NotDownloaded" xml:space="preserve"><value>No artwork downloaded yet; a generic illustration is shown.</value></data>
+  <data name="Artwork_NotDownloaded" xml:space="preserve"><value>No artwork downloaded yet.</value></data>
   <data name="Artwork_KeepingCache" xml:space="preserve"><value>The existing artwork is still used.</value></data>
   <data name="Artwork_Error_Offline" xml:space="preserve"><value>Could not reach the artwork server. Check your internet connection and try again.</value></data>
   <data name="Artwork_Error_Server" xml:space="preserve"><value>The artwork server is temporarily unavailable. Try again later.</value></data>
-  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>No artwork is available for these earbuds or this color yet; a generic illustration is shown.</value></data>
+  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>No online artwork for this model or color. You can import your own artwork above.</value></data>
   <data name="Artwork_Error_InvalidData" xml:space="preserve"><value>The downloaded artwork failed the integrity check and was discarded. Try again later.</value></data>
   <data name="Artwork_Error_Storage" xml:space="preserve"><value>Could not write the artwork cache. Check disk space and permissions.</value></data>
   <data name="Artwork_Error_Other" xml:space="preserve"><value>Downloading the artwork failed. Try again later.</value></data>

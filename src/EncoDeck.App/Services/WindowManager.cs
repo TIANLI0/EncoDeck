@@ -4,6 +4,7 @@ using EncoDeck.Platform.Settings;
 using EncoDeck.Platform.Shell;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
 
 namespace EncoDeck.App.Services;
 
@@ -87,14 +88,17 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     /// <param name="duration">Display time when the media has no official HeyMelody timeline.</param>
     /// <param name="clickThrough">A fullscreen app or game is in front: never take mouse input.</param>
     /// <param name="placement">Explicit bounds in physical pixels (diagnostics).</param>
-    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null, string? deviceId = null)
+    /// <param name="previewTheme">For Settings only. Replaces an existing preview and does not change the app theme.</param>
+    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null, string? deviceId = null, ElementTheme? previewTheme = null)
     {
-        if (deviceId is not null && _popupDeviceId != deviceId) _popup?.DismissNow();
+        if (previewTheme is not null || (deviceId is not null && _popupDeviceId != deviceId)) _popup?.DismissNow();
         if (_popup is not null) return null; // one popup at a time
         var popup = new ConnectionPopupWindow(duration, clickThrough);
         _popupDeviceId = deviceId;
         _popup = popup;
         theme.Register(popup);
+        if (previewTheme is ElementTheme.Dark or ElementTheme.Light && popup.Content is FrameworkElement root)
+            root.RequestedTheme = previewTheme.Value;
         popup.Dismissed += (_, _) => { if (_popup == popup) _popup = null; TrimWhenIdle(); };
         popup.Closed += (_, _) => { if (_popup == popup) _popup = null; };
         popup.ShowPopup(placement);

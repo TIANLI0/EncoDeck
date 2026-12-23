@@ -61,13 +61,26 @@ internal static class PopupSelfTest
             result["foregroundAtStart"] = FullscreenDetector.GetState().ToString();
             var popup = app.Windows.ShowConnectionPopup(TimeSpan.FromSeconds(8), clickThrough: false, placement)
                 ?? throw new InvalidOperationException("Popup was not created.");
+            // Absolute deadlines keep the 7 s capture ahead of the 7.5 s close, even after
+            // the initial hit-test wait and PNG encoding.
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            async Task WaitUntilAsync(int milliseconds)
+            {
+                var remaining = TimeSpan.FromMilliseconds(milliseconds) - clock.Elapsed;
+                if (remaining > TimeSpan.Zero) await Task.Delay(remaining);
+            }
             bool dismissed = false;
             popup.Dismissed += (_, _) => dismissed = true;
             // Set before the first guard tick (250 ms), so a fullscreen app in front cannot switch it
             // to click-through during the interactive check; measured after the fade-in, which starts
             // with the first video frame (up to 600 ms) and takes 420 ms.
             popup.SuspendGuardForDiagnostics = true;
-            await Task.Delay(1100);
+            if (!quick)
+            {
+                await WaitUntilAsync(800);
+                await CaptureAsync(popup, Path.Combine(outDir, "t0.8s.png"), result, "capture0");
+            }
+            await WaitUntilAsync(1100);
             result["interactiveReceivesMouse"] = WindowInterop.ReceivesMouseAt(popup, popup.Center);
             popup.SuspendGuardForDiagnostics = false;
             var (windowRect, clientRect) = WindowInterop.GetBounds(popup);
@@ -78,9 +91,6 @@ internal static class PopupSelfTest
             result["timeline"] = popup.Timeline?.ToString();
             result["popupMediaKind"] = video ? "video" : "image";
 
-            await Task.Delay(quick ? 50 : 200);
-            if (!quick) await CaptureAsync(popup, Path.Combine(outDir, "t0.8s.png"), result, "capture0");
-
             popup.ForceClickThroughForDiagnostics();
             await Task.Delay(100);
             result["clickThroughEnabled"] = popup.IsClickThrough;
@@ -89,9 +99,9 @@ internal static class PopupSelfTest
 
             if (!dismissed && !quick)
             {
-                await Task.Delay(2400);
+                await WaitUntilAsync(3200);
                 await CaptureAsync(popup, Path.Combine(outDir, "t3.2s.png"), result, "capture1");
-                await Task.Delay(3800);
+                await WaitUntilAsync(7000);
                 await CaptureAsync(popup, Path.Combine(outDir, "t7.0s.png"), result, "capture2");
                 await Task.Delay(1200);
             }

@@ -137,6 +137,8 @@
                 </StackPanel>
             </Border>
 
+            <controls:CustomArtworkEditor />
+
             <!-- Notifications -->
             <Border Style="{StaticResource CardStyle}">
                 <StackPanel Spacing="12">

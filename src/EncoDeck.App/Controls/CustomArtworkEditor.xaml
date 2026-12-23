@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EncoDeck.App.Controls.CustomArtworkEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Border Style="{StaticResource CardStyle}">
+        <StackPanel Spacing="12">
+            <StackPanel Spacing="3">
+                <TextBlock x:Uid="CustomArt_Title" Text="Custom artwork" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock x:Name="DeviceHint" TextWrapping="Wrap" Style="{StaticResource SecondaryTextStyle}" />
+            </StackPanel>
+            <StackPanel x:Name="Editor" Spacing="12" Visibility="Collapsed">
+                <StackPanel x:Name="PopupRows" Spacing="12" />
+                <Expander x:Uid="CustomArt_Home" Header="Home images and animations"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel x:Name="HomeRows" Spacing="12" />
+                </Expander>
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Uid="CustomArt_Open" Content="Open custom folder" Click="OnOpen" />
+                    <Button x:Name="ResetAll" x:Uid="CustomArt_ResetAll" Grid.Column="2" Content="Reset all" Click="OnResetAll" />
+                </Grid>
+            </StackPanel>
+            <ProgressBar x:Name="Progress" IsIndeterminate="True" Visibility="Collapsed" />
+            <InfoBar x:Name="Feedback" IsOpen="False" />
+        </StackPanel>
+    </Border>
+</UserControl>
