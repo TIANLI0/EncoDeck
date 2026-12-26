@@ -30,6 +30,10 @@ public sealed class OppoCapabilityBitmap
 
     public int BitCount => _bits.Length * 8;
 
+    // HeyMelody 17.8.1 checks virtual capability 0xEF0A. The actual switch is feature 62
+    // on the regular query/set commands. 0xEF0A is never transmitted.
+    public bool SupportsWindNoiseReduction => IsBitSet(70);
+
     /// <summary>The raw bitmap (to remember it between sessions).</summary>
     public byte[] ToArray() => [.. _bits];
 

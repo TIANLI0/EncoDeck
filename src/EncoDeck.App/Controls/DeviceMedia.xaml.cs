@@ -54,6 +54,8 @@ public sealed partial class DeviceMedia : UserControl
     private bool? _webpAvailable;
     private readonly Stopwatch _fallbackClock = new();
     public bool LoopVideo { get; set; } = true;
+    // A framed background must stay exactly where the user positioned it.
+    internal bool AnimateStill { get; set; } = true;
     internal bool IsVideoHolding => _video?.Player?.IsHolding == true;
     internal string DiagnosticState => $"generic={_fallback} genericRunning={_fallbackRunning} genericMs={_fallbackClock.ElapsedMilliseconds} lottie={Animation.IsAnimatedVisualLoaded} playing={Animation.IsPlaying} videoFile={Path.GetFileName(_playing)} videoFrames={_video?.Player?.FramesPublished} alphaRight={_playing?.EndsWith(".alpha-right.mp4", StringComparison.OrdinalIgnoreCase)} still={Still.Visibility} webp=[{WebpAnimation.DiagnosticState}]";
     public void Stop() { ReleaseVideo(); ReleaseAnimation(); ReleaseWebp(); StopFallback(); }
@@ -69,7 +71,7 @@ public sealed partial class DeviceMedia : UserControl
     public DeviceMedia()
     {
         InitializeComponent();
-        WebpAnimation.Loop = false;
+        WebpAnimation.PlayAsAnimation = true;
         WebpAnimation.ModelAvailabilityChanged += (_, available) =>
         {
             _webpAvailable = available;
@@ -116,6 +118,7 @@ public sealed partial class DeviceMedia : UserControl
         {
             ReleaseVideo(); ReleaseAnimation();
             if (_webpPath != webpPath) { _webpPath = webpPath; _webpAvailable = null; }
+            WebpAnimation.Loop = LoopVideo;
             WebpAnimation.ImagePath = FallbackPath ?? webpPath;
             WebpAnimation.ModelPath = webpPath;
             WebpAnimation.Visibility = _webpAvailable == false ? Visibility.Collapsed : Visibility.Visible;
@@ -199,7 +202,7 @@ public sealed partial class DeviceMedia : UserControl
     // It moves the existing shot/illustration; it does not invent a case-opening sequence.
     private void StartFallback()
     {
-        if (IsHeadphones || !_fallback || _fallbackRunning || !IsLoaded || Visibility != Visibility.Visible || !ShellEnvironment.AnimationsEnabled()) return;
+        if (!AnimateStill || IsHeadphones || !_fallback || _fallbackRunning || !IsLoaded || Visibility != Visibility.Visible || !ShellEnvironment.AnimationsEnabled()) return;
         var visual = ElementCompositionPreview.GetElementVisual(Still);
         var c = visual.Compositor;
         ElementCompositionPreview.SetIsTranslationEnabled(Still, true);

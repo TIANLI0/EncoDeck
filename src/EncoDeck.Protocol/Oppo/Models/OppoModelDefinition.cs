@@ -200,6 +200,35 @@ public sealed record OppoModelDefinition
                 next = next with { CustomEqualizer = null, Capabilities = next.Capabilities.With(DeviceCapability.CustomEqualizer, CapabilitySupport.Unsupported, "Earbuds do not offer 0x0418.") };
                 variant.Add("nc");
             }
+            // Only expose settings for which both the model and live firmware have a path.
+            if (FeatureStatusIds.Contains((byte)0x22))
+            {
+                if (caps.Allows(OppoCommand.QuerySpineHistory))
+                {
+                    var switches = next.FeatureSwitches.ToList();
+                    switches.Add(new(DeviceToggle.SpineMonitoring, 0x22, CapabilitySupport.Supported));
+                    switches.Add(new(DeviceToggle.SpineFatigueReminder, 0x23, CapabilitySupport.Supported));
+                    switches.Add(new(DeviceToggle.SpineExerciseReminder, 0x24, CapabilitySupport.Supported));
+                    if (FeatureStatusIds.Contains((byte)0x3C))
+                        switches.Add(new(DeviceToggle.SpineReminderTone, 0x3C, CapabilitySupport.Supported));
+                    next = next with { FeatureSwitches = switches };
+                    variant.Add("spine");
+                }
+                else
+                {
+                    next = next with { FeatureStatusIds = [.. next.FeatureStatusIds.Where(id => id is not (0x22 or 0x23 or 0x24 or 0x3C))] };
+                    variant.Add("no-spine");
+                }
+            }
+            if (caps.SupportsWindNoiseReduction && caps.Allows(OppoCommand.SetFeature) && NoiseModes.Count > 0)
+            {
+                next = next with
+                {
+                    FeatureSwitches = [.. next.FeatureSwitches, new(DeviceToggle.WindNoiseReduction, 0x3E, CapabilitySupport.Supported)],
+                    FeatureStatusIds = [.. next.FeatureStatusIds, 0x3E],
+                };
+                variant.Add("wind");
+            }
         }
 
         if (firmware is { } fw && EqualizerMinFirmware.Count > 0)

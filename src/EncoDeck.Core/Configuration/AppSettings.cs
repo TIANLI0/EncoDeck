@@ -86,6 +86,9 @@ public sealed record AppSettings
     /// <summary>Show controls whose protocol support is only experimental.</summary>
     public bool EnableExperimentalFeatures { get; init; }
 
+    /// <summary>Opt-in Health navigation and automatic seven-day posture sync.</summary>
+    public bool SpineHealthEnabled { get; init; }
+
     /// <summary>Record raw control-channel bytes (redacted) to the diagnostic log.</summary>
     public bool RawProtocolLogging { get; init; }
 

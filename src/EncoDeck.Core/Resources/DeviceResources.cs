@@ -48,11 +48,14 @@ public sealed record DeviceResourceFile(string Path, DeviceResourceKind Kind, De
 {
     /// <summary>The default custom import also supplies this theme. Reset it at the default slot.</summary>
     public bool FromDefaultVariant { get; init; }
+    /// <summary>A fallback shared by devices without their own popup. Reset in the shared editor.</summary>
+    public bool FromSharedPopup { get; init; }
 }
 
 /// <summary>Identifies the device a resource is for. Colour variants fall back to the default colour.</summary>
 public sealed record DeviceResourceKey(string ModelId, uint? ProductId, int? ColorId, string? DeviceName = null, string? ModelName = null)
 {
+    public static DeviceResourceKey SharedPopup { get; } = new("local-shared-popup", null, null);
     public string ProductIdText => ProductId is { } pid ? pid.ToString("X6") : string.Empty;
     public string Brand => ModelId.Split('-', ':')[0].ToLowerInvariant();
     // USB receiver profiles ("<brand>-usb-<model>") never carry an OPLUS product ID, whatever the brand.

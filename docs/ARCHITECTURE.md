@@ -100,8 +100,10 @@ ControlConnecting ─成功─► ControlReady ─通道掉线且链路仍在─
 - **缓存**：`%LOCALAPPDATA%\EncoDeck\Resources\downloads\<产品ID>\<颜色>\`，`manifest.json` 引用经过 SHA-256 校验的文件。元数据至多每 24 小时检查一次，哈希未变不重复下载；更新失败保留已有缓存，无缓存时显示通用插图。
 - **隐私**：请求只包含产品 ID 和颜色，不发送设备名称、蓝牙地址、序列号或账户信息。
 - **展示兜底**：首页依次使用原厂 3D / 转盘模型、原厂产品动画、对静态产品图的本地 Composition 动效；连接弹窗独立选择原厂视频、逐帧 WebP 或 Lottie。无型号图时使用通用插画，不借用其他型号；系统关闭动画时保持静止。华为首页视频按深浅色主题分别选择，深色资源缺失时回退产品图动效。
-- **设置 › 自定义素材**：按当前 `DeviceViewModel.ResourceKey` 保存至 `Resources\custom`。共享配置的型号按资源标识分开存放。每个角色先在独立目录内复制、校验，再原子替换 `.current` 指向的版本。保留原有手工放置的角色文件读取方式。独立深色导入优先，其次为默认导入包的夜间素材或默认导入文件，再回退到原有在线和本地资源。
-- **欢律弹窗包**：`CustomArtworkImport` 读取 ZIP 或解压目录的 `config.json`，优先选取 `backConnectedState`，其次为 `connectedState`。仅复制展示所需的媒体、耳机、充电盒和前景，重写为包内固定文件名。弹窗沿用 `PopupTimeline` 和 `PopupLayout`。独立媒体使用等比展示区，设备名与电量置于画面外。
+- **设置 › 耳机外观** 按 `DeviceViewModel.ResourceKey` 保存至 `Resources\custom`。每个角色在独立目录内复制、校验，用户确认后原子替换 `.current`。取消或切换设备时丢弃临时副本。保留原有手工放置的角色文件读取方式。独立深色导入优先，其次为默认导入包的夜间版本或默认导入文件，再回退到 EncoAPI 和已有本地资源。
+- **通用弹窗** 使用单独的本地键 `DeviceResourceKey.SharedPopup`，不参与下载。仅当当前模式没有可用的设备专属弹窗时，`ArtworkSelection` 才选择用户设定的通用弹窗。深色模式可沿用设备的日间弹窗。应用不附带弹窗主题。
+- **画面调整** 由编辑器和实际弹窗共用 `ArtworkStage` 的 320 × 347 布局。`frame.json` 只保存构图和信息显示选项，动图与视频保留原文件字节。静态照片按 EXIF 校正方向后缩小至最长边 3072 像素以内，首页和部件图片按用户选择导出 PNG。
+- **欢律弹窗包** 由 `CustomArtworkImport` 读取 ZIP 或解压目录的 `config.json`，优先选取 `backConnectedState`，其次为 `connectedState`。仅复制展示所需的媒体、耳机、充电盒和前景，重写为包内固定文件名。弹窗沿用 `PopupTimeline` 和 `PopupLayout`。没有构图配置的旧版独立媒体继续使用原有等比展示区。
 - **设置 › 在线设备素材**：显示下载状态、进度与失败原因，可“重新拉取”（忽略 24 小时缓存）或打开缓存文件夹。进度由 `EncoApiResourceClient.EnsureAsync` 报告。
 
 ### 3D 模型

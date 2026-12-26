@@ -13,6 +13,7 @@ public static class OppoRedaction
 {
     public static bool IsSensitive(OppoFrame frame)
     {
+        if (IsSpineFrame(frame)) return true;
         var p = frame.Payload;
         return frame.Command switch
         {
@@ -23,11 +24,27 @@ public static class OppoRedaction
         };
     }
 
+    private static bool IsSpineFrame(OppoFrame frame)
+    {
+        var p = frame.Payload;
+        if ((frame.Command & 0x7FFF) is OppoCommand.SpineNotification or OppoCommand.QuerySpineHistory or OppoCommand.QuerySpineCalibration)
+            return true;
+        if (frame.Command == OppoCommand.SetDetectionMode && p is [6, ..]) return true;
+        if (frame.Command == OppoCommand.SetFeature && p.Length > 0) return OppoDeviceController.IsSpineFeature(p[0]);
+        if (frame.Command == OppoCommand.QueryFeatureStatus) return p.Skip(1).Any(OppoDeviceController.IsSpineFeature);
+        int offset = frame.Command == OppoCommand.ResponseOf(OppoCommand.QueryFeatureStatus) ? 2
+            : frame.Command == OppoCommand.FeatureChangedNotification ? 1 : -1;
+        if (offset < 0) return false;
+        for (int i = offset; i < p.Length; i += 2)
+            if (OppoDeviceController.IsSpineFeature(p[i])) return true;
+        return false;
+    }
+
     /// <summary>Payload as hex with sensitive bytes masked, keeping the leading structure bytes.</summary>
     public static string PayloadHex(OppoFrame frame)
     {
         if (!IsSensitive(frame)) return Convert.ToHexString(frame.Payload);
-        int keep = Math.Min(2, frame.Payload.Length);
+        int keep = IsSpineFrame(frame) ? 0 : Math.Min(2, frame.Payload.Length);
         return Convert.ToHexString(frame.Payload, 0, keep) + $"<redacted {frame.Payload.Length - keep} bytes>";
     }
 

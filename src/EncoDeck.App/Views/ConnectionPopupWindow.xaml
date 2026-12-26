@@ -19,6 +19,13 @@
         <!-- The whole pop-up scales with the user's size setting. -->
         <Viewbox Stretch="Fill">
             <Grid x:Name="Scaled">
+                <Grid x:Name="ThemeCard" Visibility="Collapsed">
+                    <Button x:Name="ThemeClose" x:Uid="Popup_Close" Click="OnCloseClick" AutomationProperties.Name="Close"
+                            Background="#99000000" Foreground="White" RequestedTheme="Dark" Visibility="Collapsed"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="10" Padding="7" CornerRadius="16">
+                        <controls:FluentIcon Symbol="dismiss" FontSize="13" />
+                    </Button>
+                </Grid>
                 <!-- Standalone custom media has no safe text area. Keep the image at its original aspect
                      ratio and place the device name and battery readouts outside it. -->
                 <Grid x:Name="ProductCard" Padding="24,18,24,20" RowSpacing="10" Visibility="Collapsed">

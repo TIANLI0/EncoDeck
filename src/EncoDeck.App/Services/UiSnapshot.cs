@@ -4,6 +4,9 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using EncoDeck.App.Views;
 using EncoDeck.Core.Devices;
 using EncoDeck.Core.Privacy;
+using EncoDeck.Core.Resources;
+using EncoDeck.Platform.Resources;
+using EncoDeck.Platform.Shell;
 using EncoDeck.Core.State;
 using EncoDeck.Protocol.Oppo.Models;
 using EncoDeck.Protocol.Brands;
@@ -33,11 +36,11 @@ internal static class UiSnapshot
 
     private static readonly string[] Pages = ["Home", "Sound", "Controls", "Connections", "Devices", "Labs", "Settings", "About"];
 
-    public static async Task<int> RunAsync(App app, string outDir, DispatcherQueue dispatcher, string? modelFile = null, string? artworkDirectory = null, string? profileId = null, string? bridgeInstance = null, string? deviceName = null)
+    public static async Task<int> RunAsync(App app, string outDir, DispatcherQueue dispatcher, string? modelFile = null, string? artworkDirectory = null, string? profileId = null, string? bridgeInstance = null, string? deviceName = null, string? editFile = null)
     {
         Directory.CreateDirectory(outDir);
         var host = AppHost.Create(Path.Combine(outDir, "logs"), Path.Combine(outDir, "state"));
-        host.Settings.Update(s => s with { EnableExperimentalFeatures = false });
+        host.Settings.Update(s => s with { EnableExperimentalFeatures = false, SpineHealthEnabled = false });
         app.SetHostForDiagnostics(host);
         var sample = SampleState(DateTimeOffset.UtcNow);
         if (profileId is not null)
@@ -81,6 +84,13 @@ internal static class UiSnapshot
         var appWindow = WindowInterop.GetAppWindow(main);
         appWindow.MoveAndResize(new Windows.Graphics.RectInt32(-24000, -24000, (int)(1160 * scale), (int)(760 * scale)));
         appWindow.Show(activateWindow: false);
+
+        if (editFile is not null)
+        {
+            await CaptureArtworkAsync(app, main, outDir, editFile);
+            main.Close();
+            return 0;
+        }
 
         var errors = new List<string>();
         foreach (string page in Pages)
@@ -130,6 +140,8 @@ internal static class UiSnapshot
                 errors.Add($"{page}: {ex}");
             }
         }
+        if (profileId is null && modelFile is null && artworkDirectory is null && bridgeInstance is null)
+            await CaptureHealthAsync(app, main, outDir, sample);
         if (bridgeInstance is not null)
         {
             // A real BlueCaster core started as a side-by-side test instance: the Labs card while connected, and
@@ -397,6 +409,82 @@ internal static class UiSnapshot
     }
 
     /// <summary>Values like the ones read from a real X4 (display only, never shown to the user).</summary>
+    private static async Task CaptureHealthAsync(App app, MainWindow main, string outDir, DeviceState sample)
+    {
+        var nav = Descendants(main.Content).OfType<NavigationView>().Single();
+        var item = nav.MenuItems.OfType<NavigationViewItem>().Single(i => i.Tag is "Health");
+        if (item.Visibility != Visibility.Collapsed) throw new InvalidOperationException("Health visible before opt-in");
+        main.Navigate("Labs");
+        await Task.Delay(550);
+        Descendants(main.Content).OfType<ToggleSwitch>().Single(s => s.Name == "SpineLab").IsOn = true;
+        await Task.Delay(350);
+        try
+        {
+            if (!app.Settings.SpineHealthEnabled || item.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Health missing after opt-in");
+            await CaptureAsync(main, Path.Combine(outDir, "Health-Labs.png"));
+            var now = DateTimeOffset.Now;
+            var yesterday = new DateTimeOffset(DateTime.Today.AddDays(-1));
+            Observed<bool> Report(bool value) => Observed.From(value, now, StateSource.QueryResponse);
+            var caps = Convert.FromHexString("FF775AEEEE8FA65F5700000000000000");
+            app.Host.Store.Reset(sample with
+            {
+                Profile = new OppoDeviceProfile(OppoModels.EncoX4.Adapt(new(caps), null)),
+                ControlCapabilities = caps,
+                Toggles = sample.Toggles.SetItem(DeviceToggle.WindNoiseReduction, Report(true))
+                    .SetItem(DeviceToggle.SpineMonitoring, Report(true)).SetItem(DeviceToggle.SpineFatigueReminder, Report(true))
+                    .SetItem(DeviceToggle.SpineExerciseReminder, Report(false)).SetItem(DeviceToggle.SpineReminderTone, Report(true)),
+                SpineHealth = new() { Active = true, Calibrated = true, LastRead = now,
+                    Hours = ImmutableDictionary<DateTimeOffset, SpineDuration>.Empty
+                        .Add(now.AddDays(-6), new(1080, 1080, 540)).Add(now.AddDays(-5), new(2220, 1020, 360))
+                        .Add(now.AddDays(-3), new(1740, 1500, 360)).Add(now.AddDays(-2), new(2880, 480, 240))
+                        .Add(yesterday.AddHours(9), new(1020, 420, 60)).Add(yesterday.AddHours(10), new(540, 420, 300))
+                        .Add(yesterday.AddHours(16), new(360, 240, 240)).Add(now, new(2100, 720, 180)) },
+            });
+            main.Navigate("Health");
+            await Task.Delay(800);
+            if (!Descendants(main.Content).OfType<ToggleSwitch>().Any(s => s.Name == "MonitorSwitch" && s.IsOn && s.IsEnabled))
+                throw new InvalidOperationException("Monitoring switch unavailable");
+            await CaptureAsync(main, Path.Combine(outDir, "Health.png"));
+            var previous = Descendants(main.Content).OfType<Button>().Single(b => b.Name == "Day5");
+            new Microsoft.UI.Xaml.Automation.Peers.ButtonAutomationPeer(previous).Invoke();
+            await Task.Delay(200);
+            if (!Descendants(main.Content).OfType<TextBlock>().Any(t => t.Name == "Ratio" && t.Text == "46%"))
+                throw new InvalidOperationException("Health day selection did not update details");
+            Descendants(main.Content).OfType<Expander>().Single(e => e.Name == "Hourly").IsExpanded = true;
+            await Task.Delay(350);
+            if (!Descendants(main.Content).OfType<StackPanel>().Any(e => e.Name == "HourlyRows" && e.Children.Count == 3))
+                throw new InvalidOperationException("Hourly records missing");
+            await CaptureAsync(main, Path.Combine(outDir, "Health-Day.png"));
+            var connected = app.Host.Store.Current;
+            app.Host.Store.Reset(connected with { Connection = DeviceConnectionState.PairedNotConnected });
+            await Task.Delay(350);
+            if (Descendants(main.Content).OfType<Border>().Any(b => b.Name == "MonitorCard" && b.Visibility == Visibility.Visible))
+                throw new InvalidOperationException("Monitoring settings visible offline");
+            await CaptureAsync(main, Path.Combine(outDir, "Health-Offline.png"));
+            app.Host.Store.Reset(connected);
+            main.Navigate("Home");
+            await Task.Delay(800);
+            var wind = Descendants(main.Content).OfType<ToggleSwitch>().Single(s => s.Name == "ToggleWindNoiseReduction");
+            if (!wind.IsOn || !wind.IsEnabled || wind.ActualHeight == 0)
+                throw new InvalidOperationException("Wind switch unavailable");
+            var scroll = FindScrollViewer(main.Content)!;
+            double y = wind.TransformToVisual(scroll).TransformPoint(default).Y;
+            scroll.ChangeView(null, Math.Max(0, scroll.VerticalOffset + y - 350), null, true);
+            await Task.Delay(350);
+            await CaptureAsync(main, Path.Combine(outDir, "Wind.png"));
+        }
+        finally
+        {
+            app.Settings.SpineHealthEnabled = false;
+            app.Host.Store.Reset(sample);
+        }
+        await Task.Delay(350);
+        if (item.Visibility != Visibility.Collapsed || Descendants(main.Content).OfType<ToggleSwitch>()
+                .Any(s => s.Name == "ToggleWindNoiseReduction" && s.ActualHeight > 0))
+            throw new InvalidOperationException("Health or wind still visible after reset");
+    }
+
     internal static DeviceState SampleState(DateTimeOffset now)
     {
         Observed<T> O<T>(T value) => Observed.From(value, now, StateSource.QueryResponse);
@@ -475,6 +563,96 @@ internal static class UiSnapshot
             int count = VisualTreeHelper.GetChildrenCount(node);
             for (int i = 0; i < count; i++) queue.Enqueue(VisualTreeHelper.GetChild(node, i));
         }
+    }
+
+    // --ui-snapshot <dir> --edit-artwork <file> exercises a shared popup without any downloaded art.
+    private static async Task CaptureArtworkAsync(App app, MainWindow main, string outDir, string source)
+    {
+        main.Navigate("Settings");
+        await Task.Delay(850);
+        var editor = Descendants(main.Content).OfType<Controls.CustomArtworkEditor>().Single();
+        var scroll = FindScrollViewer(main.Content)!;
+        var origin = editor.TransformToVisual(scroll).TransformPoint(default);
+        scroll.ChangeView(null, scroll.VerticalOffset + origin.Y - 18, null, true);
+        await Task.Delay(250);
+        await CaptureAsync(main, Path.Combine(outDir, "Appearance.png"));
+        const DeviceResourceRole role = DeviceResourceRole.PopupAnimation;
+        var sample = app.Host.Store.Current;
+        app.Host.Store.Reset(DeviceState.Empty);
+        await Task.Delay(400);
+        await CaptureAsync(main, Path.Combine(outDir, "NoDevice.png"));
+        app.Host.Store.Reset(sample with
+        {
+            Device = new DeviceIdentity("no-assets", Loc.Get("CustomArt_Example"), new BluetoothAddress(0)),
+            Profile = null, ProductId = null, ColorId = null,
+        });
+        await Task.Delay(400);
+        var scope = Descendants(editor).OfType<ComboBox>().Single();
+        scope.SelectedIndex = 1;
+        await Task.Delay(250);
+        await CaptureAsync(main, Path.Combine(outDir, "Shared.png"));
+        var diagnostics = new List<string>();
+        async Task CaptureMediaAsync(Window window, DependencyObject root, string shot)
+        {
+            diagnostics.AddRange(Descendants(root).OfType<Controls.DeviceMedia>()
+                .Where(m => m.Visibility == Visibility.Visible && !string.IsNullOrEmpty(m.SourcePath))
+                .Select(m => $"{shot} loaded={m.IsLoaded} {m.DiagnosticState}"));
+            await CaptureAsync(window, Path.Combine(outDir, shot + ".png"));
+        }
+        await app.Host.Resources.EditCustomAsync(DeviceResourceKey.SharedPopup, role, source, async (media, frame) =>
+        {
+            var dialog = editor.CreateComposer(media, role, frame);
+            var composer = (Controls.ArtworkComposer)dialog.Content;
+            var pending = dialog.ShowAsync();
+            await Task.Delay(1300);
+            await CaptureMediaAsync(main, composer, "Framing");
+            await Task.Delay(500);
+            await CaptureMediaAsync(main, composer, "FramingNext");
+            Descendants(composer).OfType<Slider>().Single().Value = 1.5;
+            await Task.Delay(450);
+            await CaptureMediaAsync(main, composer, "Zoom");
+            dialog.Hide();
+            await pending;
+            return composer.Frame;
+        });
+        app.Device.RefreshArtwork();
+        await Task.Delay(350);
+        await CaptureAsync(main, Path.Combine(outDir, "Applied.png"));
+        if (app.Device.Artwork(role)?.FromSharedPopup != true)
+            throw new InvalidOperationException("The unlisted device did not use the shared popup.");
+        var popup = new ConnectionPopupWindow(TimeSpan.FromSeconds(6), false) { SuspendGuardForDiagnostics = true };
+        popup.ShowPopup(new PixelRect(-24000, -24000, 500, 500));
+        await Task.Delay(1200);
+        await CaptureMediaAsync(popup, popup.Content, "Popup");
+        await Task.Delay(550);
+        await CaptureMediaAsync(popup, popup.Content, "PopupNext");
+        popup.DismissNow();
+        scope.SelectedIndex = 0;
+        Descendants(editor).OfType<Expander>().First().IsExpanded = true;
+        await Task.Delay(450);
+        scroll.ChangeView(null, scroll.VerticalOffset + 250, null, true);
+        await Task.Delay(350);
+        await CaptureAsync(main, Path.Combine(outDir, "Options.png"));
+        await app.Host.Resources.EditCustomAsync(app.Device.ResourceKey!, DeviceResourceRole.DeviceAnimation, source, async (media, frame) =>
+        {
+            var dialog = editor.CreateComposer(media, DeviceResourceRole.DeviceAnimation, frame);
+            var composer = (Controls.ArtworkComposer)dialog.Content;
+            var pending = dialog.ShowAsync();
+            await Task.Delay(900);
+            if (media.EndsWith(".png", StringComparison.Ordinal)) Descendants(composer).OfType<Slider>().Single().Value = 1.5;
+            await Task.Delay(350);
+            await CaptureMediaAsync(main, composer, "HomePreview");
+            dialog.Hide();
+            await pending;
+            return composer.Frame;
+        });
+        app.Device.RefreshArtwork();
+        main.Navigate("Home");
+        await Task.Delay(1300);
+        await CaptureMediaAsync(main, main.Content, "Home");
+        await Task.Delay(550);
+        await CaptureMediaAsync(main, main.Content, "HomeNext");
+        await File.WriteAllLinesAsync(Path.Combine(outDir, "media.txt"), diagnostics);
     }
 
     internal static ScrollViewer? FindScrollViewer(DependencyObject? root)

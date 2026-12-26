@@ -56,6 +56,16 @@ If you change noise control with an earbud gesture or from your phone, EncoDeck 
 
 You can also bind global hotkeys under Settings → Hotkeys, e.g. to toggle between noise cancelling and transparency or jump straight to a specific mode. They work in full-screen games too.
 
+When the connected firmware reports both support and a valid switch state, **Home → Noise control** shows **Wind noise reduction**. Turning it off preserves your current noise control mode.
+
+### Neck health (Labs)
+
+Turn on **Neck health** in **Labs** to show **Health** in the sidebar. Supported earbuds automatically sync up to seven days of posture history on connection. Today's records refresh every five minutes. Select a date to see tracked wear time, time spent looking down, its percentage and a breakdown by posture. A dash means there are no classified samples that day. Available history depends on the firmware and when monitoring was enabled.
+
+EncoDeck uses the calibration reported by the earbuds, including calibration done on a phone. For first-time calibration, wear both earbuds, sit upright and look straight ahead. Monitoring, fatigue and exercise reminders and reminder sounds appear as supported. Enabling the experiment only reads data. Changing settings on the earbuds requires a separate action.
+
+History is encrypted locally per device and available offline. Turning off the experiment clears local records and keeps your earbud settings. Statistics are for personal reference only. Neck health and wind noise reduction have been tested with a simulated protocol peer and still need hardware confirmation.
+
 ### Sound
 
 Sound options follow each model's configuration and actual capabilities.
@@ -99,11 +109,11 @@ This is the *range of implemented features*: not every earbud supports all of th
 
 **Custom popups and Home artwork**
 
-1. Select your headphones in Devices. Under **Settings → Custom artwork**, check the device name and select **Import** next to **Connection popup**. Choose an image, video, self-contained Lottie JSON or HeyMelody popup ZIP. For an unpacked HeyMelody pack, choose `config.json` and keep the adjacent `res` folder in place.
-2. EncoDeck previews the result immediately. The default applies to both themes and uses a night variant if the pack includes one. Use **Connection popup · Dark** for a separate override. The two preview buttons show light and dark modes independently.
-3. Expand **Home images and animations** to change the main image, animations, earbuds and case. Reset one item or everything for this model. Imports stay on this PC and take priority over online artwork, even after a new download.
+1. Open **Settings → Personalize your headphones**. Set a popup for the selected headphones, or choose **Shared popup** to cover headphones without their own popup. You can set this up before selecting a device. Individual choices and default popups from EncoAPI take priority over the shared popup.
+2. Next to **Connection popup**, select **Choose image or video** and pick a photo, animated GIF or short video. Drag, zoom or rotate the preview, or choose **Fit all** to keep the full picture. Choose whether to show the headphone icon, name and battery levels, then select **Apply**.
+3. Use **Home image or animation** to change the main image. Expand the additional settings to customize dark mode, earbuds and case images. Use **Restore default** to undo a change. Your choices stay on this PC, leave the original files intact and survive online artwork updates.
 
-The file limit is 64 MB per import. Supported formats include PNG, JPEG, BMP, GIF, WebP and locally decodable MP4, M4V, MOV and WebM videos. Popup videos always play silently.
+Each file can be up to 64 MB. Supported formats include PNG, JPEG, BMP, GIF, WebP, locally decodable HEIC and HEIF photos, and MP4, M4V, MOV and WebM videos that your PC can decode. Videos play silently. For a HeyMelody popup pack, select the ZIP or its extracted `config.json` with the adjacent `res` folder intact. Popups and Home also accept self-contained Lottie JSON.
 
 *The connection popup fires when the earbuds establish a Bluetooth connection; BLE lid-open detection (popping up when you open the case nearby) is not implemented yet.*
 

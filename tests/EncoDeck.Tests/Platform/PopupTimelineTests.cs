@@ -265,6 +265,22 @@ public sealed class AnimatedWebpTests
     }
 
     [Fact]
+    public void WebpAnimationComposesAlphaDisposesOnlyThePreviousPatchAndClearsOnLoop()
+    {
+        var canvas = new TurntableSurface(AnimatedWebp.TryParse(Sample())!, 1);
+        var first = new AnimatedWebpFrame(0, 0, 2, 1, 33, false, false, default);
+        var second = first with { Width = 1, Blend = true, DisposeToBackground = true };
+        var third = second with { X = 2 };
+        Assert.True(canvas.Append(null, first, [0, 0, 255, 255, 0, 255, 0, 255]));
+        Assert.True(canvas.Append(first, second, [128, 0, 0, 128]));
+        Assert.Equal(new byte[] { 128, 0, 127, 255, 0, 255, 0, 255 }, canvas.Pixels[..8]);
+        Assert.True(canvas.Append(second, third, [35, 35, 35, 80]));
+        Assert.Equal(new byte[] { 0, 0, 0, 0, 0, 255, 0, 255, 35, 35, 35, 80 }, canvas.Pixels[..12]);
+        Assert.True(canvas.Append(null, second, [1, 1, 1, 1]));
+        Assert.Equal(new byte[] { 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 }, canvas.Pixels[..12]);
+    }
+
+    [Fact]
     public void DecodeScale_UsesDisplayDensityAndRetainsNativeDetailWithoutUpsampling()
     {
         var model = AnimatedWebp.TryParse(Sample())!;

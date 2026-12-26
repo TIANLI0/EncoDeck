@@ -91,7 +91,18 @@ public sealed partial class OppoDeviceController : IDeviceController
 
     public Task Closed => _closed.Task;
 
-    private void OnSessionClosed(object? sender, SessionClosedEventArgs e) => _closed.TrySetResult();
+    private void OnSessionClosed(object? sender, SessionClosedEventArgs e)
+    {
+        ClearSpineSession();
+        _closed.TrySetResult();
+    }
+
+    private void ClearSpineSession()
+    {
+        Volatile.Read(ref _calibration)?.TrySetCanceled();
+        Volatile.Read(ref _history)?.Writer.TryComplete();
+        if (SupportsSpine) _store.TryUpdate(_identity.DeviceId, SpineHealthState.EndSession);
+    }
 
     public uint? ProductId { get; private set; }
 
@@ -129,7 +140,11 @@ public sealed partial class OppoDeviceController : IDeviceController
             return false;
         }
         byte[] capabilityBytes = _remoteCapabilities!.ToArray();
-        _store.TryUpdate(_identity.DeviceId, s => s with { ControlCapabilities = capabilityBytes });
+        _store.TryUpdate(_identity.DeviceId, s => SpineHealthState.EndSession(s with
+        {
+            ControlCapabilities = capabilityBytes,
+            Toggles = s.Toggles.Remove(DeviceToggle.WindNoiseReduction),
+        }));
         UpdateProfile(_baseModel);
 
         await SubscribeAsync(cancellationToken).ConfigureAwait(false);
@@ -272,8 +287,10 @@ public sealed partial class OppoDeviceController : IDeviceController
             if (Model.EqualizerPresets.Count > 0) requests.Add(new OppoRequest(OppoCommand.QueryEqualizer, []));
             if (Model.FeatureStatusIds.Count > 0)
             {
-                byte[] ids = [.. Model.FeatureStatusIds];
-                requests.Add(new OppoRequest(OppoCommand.QueryFeatureStatus, [(byte)ids.Length, .. ids], SequenceMode.FixedQuery));
+                // The Labs sync owns health queries, including calibration and reminder switches.
+                byte[] ids = [.. Model.FeatureStatusIds.Where(id => !IsSpineFeature(id))];
+                if (ids.Length > 0)
+                    requests.Add(new OppoRequest(OppoCommand.QueryFeatureStatus, [(byte)ids.Length, .. ids], SequenceMode.FixedQuery));
             }
             if (Model.HasSpatialAudioV2) requests.Add(new OppoRequest(OppoCommand.QuerySpatialType, []));
             if (Model.GameSoundTypes.Count > 0) requests.Add(new OppoRequest(OppoCommand.QueryGameSound, []));
@@ -430,6 +447,7 @@ public sealed partial class OppoDeviceController : IDeviceController
         // Require a device-reported status before offering a write, as the UI does.
         if (toggle == DeviceToggle.AutoVolume && !_store.Current.Toggles.ContainsKey(toggle))
             return CommandResult.Unsupported("Smart volume has not been reported by the earbuds.");
+        if (IsReportingSwitch(toggle) && CheckReportedSwitch(toggle, enabled) is { } error) return error;
 
         var request = new OppoRequest(OppoCommand.SetFeature, [feature.FeatureId, enabled ? (byte)1 : (byte)0], SequenceMode.FixedSet);
         return await ExecuteConfirmedAsync(
@@ -442,7 +460,8 @@ public sealed partial class OppoDeviceController : IDeviceController
                 if (readBack.Response is not { } frame || !OppoParsers.TryParseFeatureStatus(frame, out var values)) return (false, readBack.Status);
                 ApplyFeatures(values, StateSource.CommandConfirmation);
                 var value = values.FirstOrDefault(v => v.FeatureId == feature.FeatureId);
-                return (values.Any(v => v.FeatureId == feature.FeatureId) && (value.Value != 0) == enabled, RequestStatus.Success);
+                return (values.Any(v => v.FeatureId == feature.FeatureId) && (!IsReportingSwitch(toggle) || value.Value <= 1)
+                    && (value.Value != 0) == enabled, RequestStatus.Success);
             },
             cancellationToken).ConfigureAwait(false);
     }
@@ -703,6 +722,9 @@ public sealed partial class OppoDeviceController : IDeviceController
             case OppoCommand.FeatureChangedNotification when OppoParsers.TryParseFeatureChanged(frame, out var features):
                 ApplyFeatures(features, StateSource.DeviceNotification);
                 return;
+            case OppoCommand.SpineNotification when SupportsSpine:
+                ApplySpineEvent(frame.Payload);
+                return;
             case OppoCommand.CustomEqualizerChangedNotification:
             case OppoCommand.BassEngineChangedNotification:
                 ApplyFeatureResponse(frame, StateSource.DeviceNotification);
@@ -906,8 +928,14 @@ public sealed partial class OppoDeviceController : IDeviceController
             var toggles = state.Toggles;
             foreach (var value in values)
             {
+                if (IsSpineFeature(value.FeatureId) && !state.SpineHealth.Active) continue;
                 foreach (var feature in Model.FeatureSwitches.Where(f => f.FeatureId == value.FeatureId))
                 {
+                    if (IsReportingSwitch(feature.Toggle) && value.Value > 1)
+                    {
+                        toggles = toggles.Remove(feature.Toggle);
+                        continue;
+                    }
                     toggles = toggles.SetItem(feature.Toggle, Observed.From(value.Value != 0, now, source));
                 }
             }
@@ -961,6 +989,7 @@ public sealed partial class OppoDeviceController : IDeviceController
     {
         _session.UnsolicitedFrame -= OnUnsolicitedFrame;
         _session.Closed -= OnSessionClosed;
+        ClearSpineSession();
         await _keepAliveStop.CancelAsync().ConfigureAwait(false);
         foreach (var task in new[] { _keepAliveTask })
         {

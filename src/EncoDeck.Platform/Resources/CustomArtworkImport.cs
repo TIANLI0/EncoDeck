@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -13,6 +14,7 @@ namespace EncoDeck.Platform.Resources;
 /// <summary>Stages just the files needed to display one local artwork choice.</summary>
 public static class CustomArtworkImport
 {
+    public const long MaxBytes = EncoApiResourceClient.MaxArchive;
     private static readonly string[] Images = [".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp"];
     private static readonly string[] Motion = [.. Images, ".mp4", ".m4v", ".mov", ".webm", ".json"];
     private static readonly string[] Popup = [.. Motion, ".zip"];
@@ -25,10 +27,14 @@ public static class CustomArtworkImport
         _ => Images,
     };
 
-    internal static async Task PrepareAsync(string source, DeviceResourceRole role, string folder, CancellationToken ct)
+    public static IEnumerable<string> PickerExtensions(DeviceResourceRole role) =>
+        role == DeviceResourceRole.DeviceModel ? Extensions(role) : Extensions(role).Concat([".heic", ".heif"]);
+
+    internal static async Task<ArtworkFrame?> PrepareAsync(string source, DeviceResourceRole role, string folder, CancellationToken ct, bool edit = false)
     {
         string ext = Path.GetExtension(source).ToLowerInvariant();
-        if (!Extensions(role).Contains(ext)) throw new NotSupportedException("Unsupported artwork type.");
+        if (!(edit ? PickerExtensions(role) : Extensions(role)).Contains(ext) || (edit && ext is ".zip" or ".json"))
+            throw new NotSupportedException("Unsupported artwork type.");
         source = Path.GetFullPath(source);
         using var input = File.OpenRead(source);
         if (input.Length is 0 or > EncoApiResourceClient.MaxArchive) throw new InvalidDataException("Invalid file size.");
@@ -45,7 +51,7 @@ public static class CustomArtworkImport
                 string prefix = configs[0].FullName[..^configs[0].Name.Length];
                 using var config = configs[0].Open();
                 await PreparePackAsync(ParseObject(config), role, folder, name => archive.GetEntry(prefix + name)?.Open(), ct);
-                return;
+                return null;
             }
             if (ext == ".json" && role is DeviceResourceRole.PopupAnimation or DeviceResourceRole.PopupAnimationDark)
             {
@@ -59,11 +65,14 @@ public static class CustomArtworkImport
                         string path = EncoApiResourceClient.Within(root, name);
                         return File.Exists(path) ? File.OpenRead(path) : null;
                     }, ct);
-                    return;
+                    return null;
                 }
                 input.Position = 0;
             }
-            await SaveAsync(input, Path.Combine(folder, "media" + ext), ct);
+            if (edit && (ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".heic" or ".heif" ||
+                (ext == ".webp" && AnimatedWebp.TryParse(await File.ReadAllBytesAsync(source, ct)) is null)))
+                return await PreparePhotoAsync(input, Path.Combine(folder, ArtworkFrame.IsPopup(role) ? "media.png" : "preview.png"), ct);
+            return await SaveAsync(input, Path.Combine(folder, "media" + ext), ct);
         }
         catch (Exception ex) when (ex is JsonException or COMException or SharpGen.Runtime.SharpGenException
             or ArgumentException or InvalidOperationException or OverflowException or FormatException)
@@ -144,7 +153,58 @@ public static class CustomArtworkImport
         }
     }
 
-    private static async Task SaveAsync(Stream source, string destination, CancellationToken ct)
+    // Normalise camera orientation before framing. Scale during decode so a large phone photo
+    // needs neither a full-size BGRA buffer nor manual resizing. The saved PNG has no EXIF tags.
+    private static async Task<ArtworkFrame> PreparePhotoAsync(Stream source, string destination, CancellationToken ct)
+    {
+        using var input = source.AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct);
+        uint w = decoder.PixelWidth, h = decoder.PixelHeight;
+        if (w == 0 || h == 0 || (ulong)w * h > 100_000_000 || decoder.FrameCount != 1)
+            throw new InvalidDataException("Invalid photo dimensions or multiple frames.");
+        double scale = Math.Min(1, 3072d / Math.Max(w, h));
+        var transform = new BitmapTransform
+        {
+            ScaledWidth = (uint)Math.Max(1, Math.Round(w * scale)),
+            ScaledHeight = (uint)Math.Max(1, Math.Round(h * scale)),
+            InterpolationMode = BitmapInterpolationMode.Fant,
+        };
+        using var photo = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            transform, ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(ct);
+        await WritePhotoAsync(photo, destination, null, ct);
+        return new(photo.PixelWidth, photo.PixelHeight);
+    }
+
+    internal static async Task CropPhotoAsync(string path, DeviceResourceRole role, ArtworkFrame frame, CancellationToken ct)
+    {
+        // The final image needs its own URI so WinUI won't reuse the uncropped preview.
+        string output = Path.Combine(Path.GetDirectoryName(path)!, "media.png");
+        if (!frame.Fill && frame.Turns == 0)
+        {
+            File.Move(path, output);
+            return;
+        }
+        using var input = File.OpenRead(path).AsRandomAccessStream();
+        var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct);
+        using var rotated = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied,
+            new BitmapTransform { Rotation = (BitmapRotation)frame.Turns }, ExifOrientationMode.IgnoreExifOrientation,
+            ColorManagementMode.DoNotColorManage).AsTask(ct);
+        var (x, y, width, height) = frame.Crop(role);
+        await WritePhotoAsync(rotated, output, new BitmapBounds { X = x, Y = y, Width = width, Height = height }, ct);
+        input.Dispose();
+        File.Delete(path);
+    }
+
+    private static async Task WritePhotoAsync(SoftwareBitmap photo, string path, BitmapBounds? bounds, CancellationToken ct)
+    {
+        using var output = File.Create(path).AsRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, output).AsTask(ct);
+        encoder.SetSoftwareBitmap(photo);
+        if (bounds is { } crop) encoder.BitmapTransform.Bounds = crop;
+        await encoder.FlushAsync().AsTask(ct);
+    }
+
+    private static async Task<ArtworkFrame?> SaveAsync(Stream source, string destination, CancellationToken ct)
     {
         await using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
         {
@@ -165,8 +225,8 @@ public static class CustomArtworkImport
                 {
                     CheckDimensions(reader.Width, reader.Height);
                     if (!reader.ReadFrame(new byte[reader.FrameBytes], out _)) throw new InvalidDataException("No video frames.");
+                    return new(reader.Width, reader.Height);
                 }
-                break;
             case DeviceResourceKind.Lottie:
                 using (var input = File.OpenRead(destination))
                 {
@@ -179,12 +239,14 @@ public static class CustomArtworkImport
                         && !p.StartsWith("data:image/", StringComparison.OrdinalIgnoreCase)))
                         throw new InvalidDataException("Lottie images must be embedded.");
                 }
-                break;
+                return null;
             default:
                 var bytes = await File.ReadAllBytesAsync(destination, ct);
+                ArtworkFrame? canvas = null;
                 if (destination.EndsWith(".webp", StringComparison.Ordinal) && AnimatedWebp.TryParse(bytes) is { } animationWebp)
                 {
                     CheckDimensions(animationWebp.CanvasWidth, animationWebp.CanvasHeight);
+                    canvas = new(animationWebp.CanvasWidth, animationWebp.CanvasHeight);
                     bytes = animationWebp.ToStillWebp(0);
                 }
                 using (IRandomAccessStream stream = new MemoryStream(bytes).AsRandomAccessStream())
@@ -202,9 +264,15 @@ public static class CustomArtworkImport
                     };
                     if (!matches) throw new InvalidDataException("The image type does not match its extension.");
                     CheckDimensions((int)decoder.PixelWidth, (int)decoder.PixelHeight);
+                    // Optimized GIFs can start with a small patch inside a larger logical screen.
+                    if (codec == BitmapDecoder.GifDecoderId && bytes.Length >= 10)
+                    {
+                        canvas = new(BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(6)), BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(8)));
+                        CheckDimensions(canvas.Width, canvas.Height);
+                    }
                     using var frame = await decoder.GetSoftwareBitmapAsync().AsTask(ct);
+                    return canvas ?? new(frame.PixelWidth, frame.PixelHeight);
                 }
-                break;
         }
     }
 

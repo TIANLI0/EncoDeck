@@ -306,6 +306,9 @@ public sealed class FeaturesViewModel
 
     public Task<CommandResult> RunFitTestAsync() => Run(() => _commands.RunFitTestAsync());
 
+    public Task<CommandResult> CalibrateSpineAsync(CancellationToken ct) => Run(() => _commands.CalibrateSpineAsync(ct));
+
+
     // ---- dual connection -------------------------------------------------------------------------
 
     /// <summary>Official order: this device first, then connected ones.</summary>

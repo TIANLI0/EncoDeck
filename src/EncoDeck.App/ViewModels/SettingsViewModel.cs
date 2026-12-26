@@ -80,6 +80,16 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private AppSettings S => _settings.Current;
 
+    public bool SpineHealthEnabled
+    {
+        get => S.SpineHealthEnabled;
+        set
+        {
+            if (value != S.SpineHealthEnabled)
+                Update(s => s with { SpineHealthEnabled = value }, nameof(SpineHealthEnabled));
+        }
+    }
+
     private void Update(Func<AppSettings, AppSettings> change, string property)
     {
         _settings.Update(change);

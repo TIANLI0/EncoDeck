@@ -107,6 +107,10 @@ public sealed partial class DeviceModelView : UserControl
     // A swap chain can obscure a video beneath it in a layered window. Keep popup overlays
     // on the alpha-preserving XAML bitmap path, even when they loop.
     internal bool IsPopupForeground { get; init; }
+    // A user's animated WebP may contain incremental patches and alpha blending, unlike a turntable.
+    internal bool PlayAsAnimation { get; set; }
+    private bool IsTurntable => Loop && !IsPopupForeground && !PlayAsAnimation;
+    private bool _composePatches;
     private ModelRotation _rotation;
     public ModelRotation RotationMode
     {
@@ -183,7 +187,7 @@ public sealed partial class DeviceModelView : UserControl
             Root.ReleasePointerCaptures();
             _motion.AutoPlay = autoplay;
         }
-        if (Loop && !IsPopupForeground)
+        if (IsTurntable)
         {
             // Only the manual turntable should capture a pointer, claim keyboard focus or
             // advertise dragging. Leave single-play popups and interactive 3D scenes alone.
@@ -268,12 +272,16 @@ public sealed partial class DeviceModelView : UserControl
         if (path != _requestedPath || version != _loadVersion || !IsLoaded) return; // a newer path arrived while this one was loading
 
         Release();
-        _model = model is { FramesAreIndependent: true } ? model : null;
+        _model = PlayAsAnimation || model is { FramesAreIndependent: true } ? model : null;
         bool hasModel = _model is not null;
         ModelBox.Visibility = hasModel ? Visibility.Visible : Visibility.Collapsed;
         Still.Visibility = hasModel ? Visibility.Collapsed : Visibility.Visible;
         ModelAvailabilityChanged?.Invoke(this, hasModel);
         if (_model is null) return;
+
+        // If every patch clears itself the next frame always starts from transparent pixels.
+        _composePatches = PlayAsAnimation && !_model.Frames.All(f => f.DisposeToBackground)
+            && _model.Frames.Any(f => f.Blend || f.Width != _model.CanvasWidth || f.Height != _model.CanvasHeight);
 
         ModelCanvas.Width = _model.CanvasWidth;
         ModelCanvas.Height = _model.CanvasHeight;
@@ -284,7 +292,8 @@ public sealed partial class DeviceModelView : UserControl
         _decoderCancel = new CancellationTokenSource();
         var loaded = _model;
         var token = _decoderCancel.Token;
-        _ = Task.Run(() => DecodeLoopAsync(loaded, token));
+        bool compose = _composePatches;
+        _ = Task.Run(() => DecodeLoopAsync(loaded, compose, token));
         ShowFrame(0);
         StartPlayback();
     }
@@ -344,7 +353,7 @@ public sealed partial class DeviceModelView : UserControl
             return;
         }
         if (_rendering || _player is { IsPlaying: true }) return;
-        if (Loop && !IsPopupForeground && _motion.AutoPlay && _model.Frames.Count > 1)
+        if (IsTurntable && _motion.AutoPlay && _model.Frames.Count > 1)
         {
             _direction = 1;
             if (_player is null)
@@ -585,8 +594,10 @@ public sealed partial class DeviceModelView : UserControl
     }
 
     /// <summary>Background decoder: the wanted angle first, then the next ones in the direction of travel.</summary>
-    private async Task DecodeLoopAsync(AnimatedWebp model, CancellationToken cancellationToken)
+    private async Task DecodeLoopAsync(AnimatedWebp model, bool compose, CancellationToken cancellationToken)
     {
+        TurntableSurface? canvas = null;
+        int lastFrame = -1, canvasVersion = -1;
         try
         {
             while (!cancellationToken.IsCancellationRequested)
@@ -597,7 +608,31 @@ public sealed partial class DeviceModelView : UserControl
                 {
                     var (index, scale, version) = next;
                     _decoding = true;
-                    var pixels = await DecodeFrameAsync(model, index, scale).ConfigureAwait(false);
+                    byte[]? pixels;
+                    if (compose)
+                    {
+                        // Keep the rolling canvas on the decoder thread. Skipping frames on a busy
+                        // UI thread must still apply every patch since the last presented frame.
+                        if (canvas is null || canvasVersion != version)
+                        {
+                            canvas = new TurntableSurface(model, scale);
+                            canvasVersion = version;
+                            lastFrame = -1;
+                        }
+                        if (index <= lastFrame) lastFrame = -1;
+                        pixels = null;
+                        while (lastFrame < index && version == Volatile.Read(ref _cacheVersion))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            int nextIndex = lastFrame + 1;
+                            var patch = await DecodeFrameAsync(model, nextIndex, scale).ConfigureAwait(false);
+                            var previous = lastFrame < 0 ? null : model.Frames[lastFrame];
+                            lastFrame = nextIndex;
+                            if (patch is not null && canvas.Append(previous, model.Frames[nextIndex], patch) && nextIndex == index)
+                                pixels = (byte[])canvas.Pixels.Clone();
+                        }
+                    }
+                    else pixels = await DecodeFrameAsync(model, index, scale).ConfigureAwait(false);
                     _decoding = false;
                     lock (_cache)
                     {
@@ -632,7 +667,7 @@ public sealed partial class DeviceModelView : UserControl
         int wanted = Volatile.Read(ref _wanted);
         if (wanted < 0) return null;
         int count = model.Frames.Count;
-        int direction = Volatile.Read(ref _direction) < 0 ? -1 : 1;
+        int direction = !_composePatches && Volatile.Read(ref _direction) < 0 ? -1 : 1;
         int window = _keepAll ? count : PrefetchFrames;
         lock (_cache)
         {
@@ -679,8 +714,9 @@ public sealed partial class DeviceModelView : UserControl
     private void PlanCache(AnimatedWebp model)
     {
         double scale = DecodeScale(model);
-        long bytes = model.Frames.Sum(f => (long)TurntableSurface.ScaledSize(f.Width, scale) * TurntableSurface.ScaledSize(f.Height, scale) * 4);
         var canvas = new TurntableSurface(model, scale);
+        long bytes = _composePatches ? (long)canvas.Pixels.Length * model.Frames.Count
+            : model.Frames.Sum(f => (long)TurntableSurface.ScaledSize(f.Width, scale) * TurntableSurface.ScaledSize(f.Height, scale) * 4);
         lock (_cache)
         {
             ClearCache();
@@ -714,13 +750,14 @@ public sealed partial class DeviceModelView : UserControl
     private void Apply(int index, byte[] pixels)
     {
         var frame = _model!.Frames[index];
-        if (_canvas is null || !_canvas.Draw(frame, pixels)) return;
+        if (_canvas is null || (!_composePatches && !_canvas.Draw(frame, pixels))) return;
         if (_surface is null)
         {
             _surface = new WriteableBitmap(_canvas.Width, _canvas.Height);
             FrameImage.Source = _surface;
         }
-        _canvas.Pixels.CopyTo(0, _surface.PixelBuffer, 0, _canvas.Pixels.Length);
+        var source = _composePatches ? pixels : _canvas.Pixels;
+        source.CopyTo(0, _surface.PixelBuffer, 0, source.Length);
         _surface.Invalidate();
         _shown = index;
     }

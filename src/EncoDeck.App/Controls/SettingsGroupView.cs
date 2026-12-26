@@ -225,6 +225,7 @@ public sealed partial class SettingsGroupView : UserControl
                 bool moondrop = f.IsMoondrop && toggle.Toggle is not (DeviceToggle.DualDeviceConnection or DeviceToggle.HeadTracking);
                 bool supported = !moondrop || f.Has(MoondropProfile.ToggleCapability(toggle.Toggle));
                 bool visible = !moondrop || (ready && toggle.IsKnown && f.HasSwitch(toggle.Toggle) && supported);
+                if (toggle.Toggle == DeviceToggle.WindNoiseReduction) visible = ready && toggle.IsKnown && f.HasSwitch(toggle.Toggle);
                 row.Visibility = Show(visible);
                 any |= visible;
                 sw.IsOn = toggle.IsOn;

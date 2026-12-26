@@ -11,6 +11,8 @@ public static class OppoCommand
     // Queries (0x01xx)
     public const ushort Handshake = 0x0100;
     public const ushort QueryMtu = 0x0101;
+    public const ushort QuerySpineHistory = 0x0126;
+    public const ushort QuerySpineCalibration = 0x0129;
     public const ushort QueryVid = 0x0102;
     public const ushort QueryUpgradeCapability = 0x0107;
     public const ushort QuerySpatialType = 0x012A;
@@ -46,6 +48,8 @@ public static class OppoCommand
     /// <summary>Device → host "free music" request; answered <c>[00]</c>.</summary>
     public const ushort FreeMusicRequest = 0x0402;
     public const ushort SetFeature = 0x0403;
+    /// <summary>Detection mode 6 controls neck posture calibration.</summary>
+    public const ushort SetDetectionMode = 0x040D;
     public const ushort FitTest = 0x0405;
     public const ushort SetBassEngine = 0x041B;
     public const ushort SetHostCapabilities = 0x0419;
@@ -67,6 +71,7 @@ public static class OppoCommand
     public const ushort EqualizerChangedNotification = 0x0504;
     public const ushort CustomEqualizerChangedNotification = 0x0506;
     public const ushort BassEngineChangedNotification = 0x0508;
+    public const ushort SpineNotification = 0x050A;
     /// <summary>Game-EQ foreground query; answered <c>00 01 00</c> (no game list on Windows).</summary>
     public const ushort GameEqRequest = 0x050C;
     /// <summary>Earbuds ask for the host's app capabilities; answered <c>00 00 00</c>.</summary>
@@ -81,6 +86,10 @@ public static class OppoCommand
     {
         Handshake => "Handshake",
         QueryMtu => "QueryMtu",
+        QuerySpineHistory => "QuerySpineHistory",
+        QuerySpineCalibration => "QuerySpineCalibration",
+        SetDetectionMode => "SetDetectionMode",
+        SpineNotification => "SpineNotification",
         QueryVid => "QueryVid",
         QueryUpgradeCapability => "QueryUpgradeCapability",
         QuerySpatialType => "QuerySpatialType",

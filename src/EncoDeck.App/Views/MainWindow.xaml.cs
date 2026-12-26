@@ -16,6 +16,7 @@ public sealed partial class MainWindow : Window
         ["Sound"] = typeof(SoundPage),
         ["Controls"] = typeof(ControlsPage),
         ["Connections"] = typeof(ConnectionsPage),
+        ["Health"] = typeof(HealthPage),
         ["Devices"] = typeof(DevicesPage),
         ["Labs"] = typeof(LabsPage),
         ["Settings"] = typeof(SettingsPage),
@@ -50,6 +51,7 @@ public sealed partial class MainWindow : Window
         Navigate("Home");
 
         var settings = App.Instance.Settings;
+        UpdateHealthNavigation();
         settings.PropertyChanged += OnSettingsChanged;
         Closed += (_, _) =>
         {
@@ -102,6 +104,14 @@ public sealed partial class MainWindow : Window
     private void OnSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ViewModels.SettingsViewModel.IsUpdateAvailable)) ShowUpdateBadge();
+        if (e.PropertyName is nameof(ViewModels.SettingsViewModel.SpineHealthEnabled)) UpdateHealthNavigation();
+    }
+
+    private void UpdateHealthNavigation()
+    {
+        bool enabled = App.Instance.Settings.SpineHealthEnabled;
+        if (!enabled && ReferenceEquals(Nav.SelectedItem, HealthItem)) Navigate("Labs");
+        HealthItem.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ShowUpdateBadge()
@@ -146,6 +156,7 @@ public sealed partial class MainWindow : Window
 
     public void Navigate(string tag)
     {
+        if (tag == "Health" && !App.Instance.Settings.SpineHealthEnabled) tag = "Labs";
         var item = Nav.MenuItems.Concat(Nav.FooterMenuItems).OfType<NavigationViewItem>().FirstOrDefault(i => (string)i.Tag == tag);
         if (item is not null && !ReferenceEquals(Nav.SelectedItem, item))
         {

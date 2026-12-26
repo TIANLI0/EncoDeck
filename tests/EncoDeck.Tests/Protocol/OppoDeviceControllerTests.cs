@@ -9,7 +9,7 @@ using EncoDeck.Tests.Fakes;
 
 namespace EncoDeck.Tests.Protocol;
 
-public class OppoDeviceControllerTests
+public partial class OppoDeviceControllerTests
 {
     private static readonly DeviceIdentity X4 = new("dev-x4", "OPPO Enco X4", new BluetoothAddress(0x112233445566));
 

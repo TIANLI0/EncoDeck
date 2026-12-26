@@ -44,6 +44,7 @@ public static class SettingGroups
         DeviceToggle.TouchControls or DeviceToggle.VoiceCommands => SettingGroup.Operation,
         DeviceToggle.InEarDetection or DeviceToggle.SleepDetection or DeviceToggle.SpeakToChat or DeviceToggle.AutoAnswerCalls => SettingGroup.WearAndCalls,
         DeviceToggle.PromptTone or DeviceToggle.IndicatorLight => SettingGroup.General,
+        DeviceToggle.WindNoiseReduction => SettingGroup.NoiseControl,
         DeviceToggle.SwiftPair or DeviceToggle.DoNotDisturb => SettingGroup.Connection,
         // Game mode, low latency, dual connection, head gestures and tracking, and the bass engine have their own cards.
         _ => SettingGroup.None,

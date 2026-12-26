@@ -129,6 +129,7 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
             var primary = role == DeviceResourceRole.PopupAnimationDark ? DeviceResourceRole.PopupAnimation : DeviceResourceRole.DeviceAnimation;
             if (ResolveCustom(key, primary, preferNight: true) is { } shared) return shared with { FromDefaultVariant = true };
         }
+        if (key == DeviceResourceKey.SharedPopup) return null;
 
         // Downloaded resources and existing local packs. Prefer an exact colour within each source.
         var candidates = Packs()
@@ -253,7 +254,16 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
         }
     }
 
-    public async Task SetCustomAsync(DeviceResourceKey key, DeviceResourceRole role, string sourceFile, CancellationToken cancellationToken = default)
+    public Task SetCustomAsync(DeviceResourceKey key, DeviceResourceRole role, string sourceFile, CancellationToken cancellationToken = default) =>
+        SaveCustomAsync(key, role, sourceFile, null, cancellationToken);
+
+    /// <summary>Preview the staged copy on the caller's context. Returning null leaves the current choice intact.</summary>
+    public Task<bool> EditCustomAsync(DeviceResourceKey key, DeviceResourceRole role, string sourceFile,
+        Func<string, ArtworkFrame, Task<ArtworkFrame?>> edit, CancellationToken cancellationToken = default) =>
+        SaveCustomAsync(key, role, sourceFile, edit, cancellationToken);
+
+    private async Task<bool> SaveCustomAsync(DeviceResourceKey key, DeviceResourceRole role, string sourceFile,
+        Func<string, ArtworkFrame, Task<ArtworkFrame?>>? edit, CancellationToken cancellationToken)
     {
         string dir = CustomFolder(key);
         string name = RoleName(role);
@@ -266,8 +276,32 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
         {
             // Decode off the UI thread. The new path also prevents stale WinUI image/animation caches
             // when the user replaces a file with another of the very same format.
-            await Task.Run(() => CustomArtworkImport.PrepareAsync(sourceFile, role, folder, cancellationToken), cancellationToken).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(folder, "name.txt"), Path.GetFileName(sourceFile), cancellationToken).ConfigureAwait(false);
+            var size = await Task.Run(() => CustomArtworkImport.PrepareAsync(sourceFile, role, folder, cancellationToken, edit is not null), cancellationToken)
+                .ConfigureAwait(edit is not null);
+            if (edit is not null)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (size is null) throw new InvalidDataException("Missing preview dimensions.");
+                bool popup = ArtworkFrame.IsPopup(role);
+                string photo = Path.Combine(folder, "preview.png");
+                string media = File.Exists(photo) ? photo : RoleFiles(folder, "media").Single().FullName;
+                var choice = await edit(media, size with { Fill = popup });
+                if (choice is null)
+                {
+                    Retire(folder);
+                    return false;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!choice.Valid || choice.Width != size.Width || choice.Height != size.Height)
+                    throw new InvalidDataException("Invalid crop.");
+                if (popup) await choice.WriteAsync(folder, cancellationToken).ConfigureAwait(false);
+                else if (media == photo)
+                    await Task.Run(() => CustomArtworkImport.CropPhotoAsync(media, role, choice, cancellationToken), cancellationToken).ConfigureAwait(false);
+            }
+            var existing = ResolveCustom(key, role);
+            string label = existing is not null && existing.Path == sourceFile && existing.PackName is not null
+                ? existing.PackName : Path.GetFileName(sourceFile);
+            await File.WriteAllTextAsync(Path.Combine(folder, "name.txt"), label, cancellationToken).ConfigureAwait(false);
             await File.WriteAllTextAsync(temporary, id, cancellationToken).ConfigureAwait(false);
             lock (_gate)
             {
@@ -284,6 +318,7 @@ public sealed class FileDeviceResourceProvider : IDeviceResourceProvider, IDispo
         }
         Invalidate();
         Retire(previous);
+        return true;
     }
 
     public void ClearCustom(DeviceResourceKey key, DeviceResourceRole role) => ClearCustom(key, [role]);

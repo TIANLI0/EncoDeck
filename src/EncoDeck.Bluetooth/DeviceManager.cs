@@ -556,6 +556,8 @@ public sealed class DeviceManager : IDeviceManager
     public Task<CommandResult> SetNoiseCycleAsync(EarSide side, uint modeMask, CancellationToken cancellationToken = default) => WithController(c => c.SetNoiseCycleAsync(side, modeMask, cancellationToken));
 
     public Task<CommandResult> SetHeadMotionTypeAsync(int type, CancellationToken cancellationToken = default) => WithController(c => c.SetHeadMotionTypeAsync(type, cancellationToken));
+    public Task<CommandResult> CalibrateSpineAsync(CancellationToken cancellationToken = default) => WithController(c => c.CalibrateSpineAsync(cancellationToken));
+    public Task<CommandResult> ReadSpineHistoryAsync(CancellationToken cancellationToken = default) => WithController(c => c.ReadSpineHistoryAsync(cancellationToken));
 
     public Task<CommandResult> FindEarbudsAsync(bool ring, CancellationToken cancellationToken = default) => WithController(c => c.FindEarbudsAsync(ring, cancellationToken));
 

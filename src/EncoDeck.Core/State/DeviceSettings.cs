@@ -48,6 +48,11 @@ public enum DeviceToggle
     AptXAdaptive,
     /// <summary>Device-side aptX Lossless switch; not a Windows codec installation.</summary>
     AptXLossless,
+    WindNoiseReduction,
+    SpineMonitoring,
+    SpineFatigueReminder,
+    SpineExerciseReminder,
+    SpineReminderTone,
 }
 
 /// <summary>Firmware / model information read from the device.</summary>

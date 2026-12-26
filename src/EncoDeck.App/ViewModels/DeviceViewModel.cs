@@ -489,8 +489,7 @@ public sealed partial class DeviceViewModel : ObservableObject
     internal DeviceResourceFile? Artwork(DeviceResourceRole role)
     {
         if (ResourceKey is not { } key) return null;
-        var file = _resources.Resolve(key, role);
-        return key.Brand == "huawei" ? HuaweiArtworkPolicy.ForRole(file, role) : file;
+        return ArtworkSelection.ForDevice(_resources, key, role);
     }
 
     internal void RefreshArtwork()
@@ -722,6 +721,7 @@ public sealed partial class DeviceViewModel : ObservableObject
         AddToggle(profile, DeviceToggle.InEarDetection);
         if (profile is EncoDeck.Protocol.Brands.Moondrop.MoondropProfile) AddToggle(profile, DeviceToggle.ChannelSwap);
         AddToggle(profile, DeviceToggle.AutoVolume);
+        AddToggle(profile, DeviceToggle.WindNoiseReduction);
         AddToggle(profile, DeviceToggle.AutoAnswerCalls);
         AddToggle(profile, DeviceToggle.SleepDetection);
         AddToggle(profile, DeviceToggle.SwiftPair);

@@ -89,11 +89,11 @@ public sealed class WindowManager(ThemeService theme, Func<bool> keepRunningInTr
     /// <param name="clickThrough">A fullscreen app or game is in front: never take mouse input.</param>
     /// <param name="placement">Explicit bounds in physical pixels (diagnostics).</param>
     /// <param name="previewTheme">For Settings only. Replaces an existing preview and does not change the app theme.</param>
-    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null, string? deviceId = null, ElementTheme? previewTheme = null)
+    public ConnectionPopupWindow? ShowConnectionPopup(TimeSpan duration, bool clickThrough = false, PixelRect? placement = null, string? deviceId = null, ElementTheme? previewTheme = null, string? previewArtwork = null)
     {
         if (previewTheme is not null || (deviceId is not null && _popupDeviceId != deviceId)) _popup?.DismissNow();
         if (_popup is not null) return null; // one popup at a time
-        var popup = new ConnectionPopupWindow(duration, clickThrough);
+        var popup = new ConnectionPopupWindow(duration, clickThrough) { PreviewArtwork = previewArtwork };
         _popupDeviceId = deviceId;
         _popup = popup;
         theme.Register(popup);

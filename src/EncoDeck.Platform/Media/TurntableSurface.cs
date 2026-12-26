@@ -29,16 +29,41 @@ public sealed class TurntableSurface
 
     public static int ScaledSize(int size, double scale) => Math.Max(1, (int)Math.Round(size * scale));
 
-    public bool Draw(AnimatedWebpFrame frame, ReadOnlySpan<byte> bgra)
+    private (int X, int Y, int Width, int Height) Bounds(AnimatedWebpFrame frame)
     {
         int w = ScaledSize(frame.Width, _scale), h = ScaledSize(frame.Height, _scale);
-        if (w > Width || h > Height || bgra.Length != w * h * 4) return false;
         // Round the origin independently, keeping a crop which touches the edge inside the image.
         int x = Math.Min((int)Math.Round(frame.X * _scale), Width - w);
         int y = Math.Min((int)Math.Round(frame.Y * _scale), Height - h);
-        Array.Clear(Pixels);
+        return (x, y, w, h);
+    }
+
+    public bool Draw(AnimatedWebpFrame frame, ReadOnlySpan<byte> bgra) => Append(null, frame, bgra);
+
+    /// <summary>Compose consecutive WebP patches in premultiplied BGRA. A null predecessor starts a new loop.</summary>
+    public bool Append(AnimatedWebpFrame? previous, AnimatedWebpFrame frame, ReadOnlySpan<byte> bgra)
+    {
+        var (x, y, w, h) = Bounds(frame);
+        if (x < 0 || y < 0 || bgra.Length != w * h * 4) return false;
+        if (previous is null) Array.Clear(Pixels);
+        else if (previous.DisposeToBackground)
+        {
+            var rect = Bounds(previous);
+            for (int row = 0; row < rect.Height; row++)
+                Pixels.AsSpan(((rect.Y + row) * Width + rect.X) * 4, rect.Width * 4).Clear();
+        }
         for (int row = 0; row < h; row++)
-            bgra.Slice(row * w * 4, w * 4).CopyTo(Pixels.AsSpan(((y + row) * Width + x) * 4));
+        {
+            var src = bgra.Slice(row * w * 4, w * 4);
+            var dst = Pixels.AsSpan(((y + row) * Width + x) * 4, w * 4);
+            if (!frame.Blend || previous is null) { src.CopyTo(dst); continue; }
+            for (int i = 0; i < src.Length; i += 4)
+            {
+                int remaining = 255 - src[i + 3];
+                for (int c = i; c < i + 4; c++)
+                    dst[c] = (byte)(src[c] + (dst[c] * remaining + 127) / 255);
+            }
+        }
         return true;
     }
 }

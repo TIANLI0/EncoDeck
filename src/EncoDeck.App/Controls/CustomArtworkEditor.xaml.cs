@@ -17,17 +17,23 @@ public sealed partial class CustomArtworkEditor : UserControl
 {
     private static DeviceViewModel Device => App.Instance.Device;
     private static FileDeviceResourceProvider Provider => App.Instance.Host.Resources;
-    private readonly Dictionary<DeviceResourceRole, (SettingRow Row, Button Reset)> _rows = [];
+    private readonly Dictionary<DeviceResourceRole, ArtworkChoice> _rows = [];
+    private enum Change { Pick, Adjust, Reset }
     private CancellationTokenSource? _operation;
+    private bool Shared => Device.ResourceKey is null || Scope.SelectedIndex == 1;
+
+    private DeviceResourceFile? SelectedFile(DeviceResourceRole role) =>
+        Shared ? Provider.Resolve(DeviceResourceKey.SharedPopup, role) : Device.Artwork(role);
 
     public CustomArtworkEditor()
     {
         InitializeComponent();
+        AutomationProperties.SetName(Scope, Loc.Get("CustomArt_Scope"));
         AddRow(DeviceResourceRole.PopupAnimation, "CustomArt_Popup", ElementTheme.Light);
-        AddRow(DeviceResourceRole.PopupAnimationDark, "CustomArt_PopupDark", ElementTheme.Dark);
-        AddRow(DeviceResourceRole.Device, "CustomArt_Device");
         AddRow(DeviceResourceRole.DeviceAnimation, "CustomArt_Motion");
+        AddRow(DeviceResourceRole.PopupAnimationDark, "CustomArt_PopupDark", ElementTheme.Dark);
         AddRow(DeviceResourceRole.DeviceAnimationDark, "CustomArt_MotionDark");
+        AddRow(DeviceResourceRole.Device, "CustomArt_Device");
         AddRow(DeviceResourceRole.LeftBud, "Artwork_Left/Text");
         AddRow(DeviceResourceRole.RightBud, "Artwork_Right/Text");
         AddRow(DeviceResourceRole.Case, "Artwork_Case/Text");
@@ -45,25 +51,23 @@ public sealed partial class CustomArtworkEditor : UserControl
         };
     }
 
+    private void OnScopeChanged(object sender, SelectionChangedEventArgs args)
+    {
+        if (!IsLoaded) return;
+        _operation?.Cancel();
+        Feedback.IsOpen = false;
+        Refresh();
+    }
+
     private void AddRow(DeviceResourceRole role, string label, ElementTheme? preview = null)
     {
-        string title = Loc.Get(label);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        Button Action(string key, RoutedEventHandler click)
-        {
-            var button = new Button { Content = Loc.Get(key) };
-            AutomationProperties.SetName(button, $"{title} · {button.Content}");
-            button.Click += click;
-            actions.Children.Add(button);
-            return button;
-        }
-        if (preview is { } theme) Action("CustomArt_Preview", (_, _) => Preview(theme));
-        var import = Action("CustomArt_Import", async (_, _) => await EditAsync(role, import: true, preview));
-        ToolTipService.SetToolTip(import, string.Join("  ", CustomArtworkImport.Extensions(role)));
-        var reset = Action("CustomArt_Reset", async (_, _) => await EditAsync(role, import: false, preview));
-        var row = new SettingRow { Header = title, Action = actions };
-        _rows.Add(role, (row, reset));
-        (preview is null ? HomeRows : PopupRows).Children.Add(row);
+        var row = new ArtworkChoice(role, label,
+            () => _ = EditAsync(role, Change.Pick, preview),
+            () => _ = EditAsync(role, Change.Adjust, preview),
+            () => _ = EditAsync(role, Change.Reset, preview),
+            preview is { } theme ? () => Preview(theme) : null);
+        _rows.Add(role, row);
+        (role is DeviceResourceRole.PopupAnimation or DeviceResourceRole.DeviceAnimation ? MainRows : ExtraRows).Children.Add(row);
     }
 
     private void DeviceChanged(object? sender, PropertyChangedEventArgs args)
@@ -79,53 +83,44 @@ public sealed partial class CustomArtworkEditor : UserControl
 
     private void Refresh()
     {
-        bool available = Device.ResourceKey is not null;
-        DeviceHint.Text = available ? Loc.Format("CustomArt_Hint", Device.DeviceName) : Loc.Get("CustomArt_ChooseDevice");
-        Editor.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
-        ResetAll.IsEnabled = false;
-        if (!available) return;
-        foreach (var (role, (row, reset)) in _rows)
+        Scope.Visibility = Ui.Visible(Device.ResourceKey is not null);
+        DeviceHint.Text = Device.ResourceKey is null ? Loc.Get("CustomArt_ChooseDevice")
+            : Shared ? Loc.Get("CustomArt_SharedHint") : Loc.Format("CustomArt_Hint", Device.DeviceName);
+        Editor.Visibility = Visibility.Visible;
+        Options.Visibility = Ui.Collapsed(Shared);
+        ResetAll.Visibility = Visibility.Collapsed;
+        foreach (var (role, row) in _rows)
         {
-            var file = Device.Artwork(role);
-            reset.IsEnabled = file is { Origin: DeviceResourceOrigin.Custom, FromDefaultVariant: false };
-            if (reset.IsEnabled) ResetAll.IsEnabled = true;
-            row.Description = file switch
-            {
-                { FromDefaultVariant: true } => Loc.Get("CustomArt_Inherited"),
-                { Origin: DeviceResourceOrigin.Custom } => Loc.Format("CustomArt_Local", file.PackName ?? Path.GetFileName(file.Path)),
-                { Origin: DeviceResourceOrigin.Downloaded or DeviceResourceOrigin.Official } => Loc.Get("CustomArt_Online"),
-                not null => Loc.Get("CustomArt_Pack"),
-                null when role is DeviceResourceRole.PopupAnimationDark or DeviceResourceRole.DeviceAnimationDark => Loc.Get("CustomArt_FollowDefault"),
-                _ => Loc.Get("CustomArt_Default"),
-            };
+            row.Visibility = Ui.Visible(!Shared || role == DeviceResourceRole.PopupAnimation);
+            if (row.Visibility == Visibility.Visible && row.Refresh(SelectedFile(role), Shared) && !Shared)
+                ResetAll.Visibility = Visibility.Visible;
         }
     }
 
-    private static void Preview(ElementTheme theme)
+    private void Preview(ElementTheme theme)
     {
+        var file = Shared ? SelectedFile(DeviceResourceRole.PopupAnimation) : null;
+        if (Shared && file is null) return;
         App.Instance.Settings.FlushPendingSettings();
-        App.Instance.Windows.ShowConnectionPopup(TimeSpan.FromSeconds(App.Instance.Host.Settings.Current.PopupDurationSeconds), previewTheme: theme);
+        App.Instance.Windows.ShowConnectionPopup(TimeSpan.FromSeconds(App.Instance.Host.Settings.Current.PopupDurationSeconds),
+            previewTheme: theme, previewArtwork: file?.Path);
     }
 
-    private async void OnResetAll(object sender, RoutedEventArgs args) => await EditAsync(null, import: false, preview: null);
+    private async void OnResetAll(object sender, RoutedEventArgs args) => await EditAsync(null, Change.Reset, preview: null);
 
-    private async Task EditAsync(DeviceResourceRole? role, bool import, ElementTheme? preview)
+    private async Task EditAsync(DeviceResourceRole? role, Change change, ElementTheme? preview)
     {
-        if (_operation is not null || Device.ResourceKey is not { } key) return;
+        if (_operation is not null || (Shared && role != DeviceResourceRole.PopupAnimation)) return;
+        var key = Shared ? DeviceResourceKey.SharedPopup : Device.ResourceKey!;
         using var operation = _operation = new CancellationTokenSource();
         var ct = operation.Token;
-        Editor.IsHitTestVisible = false;
+        Editor.IsHitTestVisible = Scope.IsEnabled = false;
         Feedback.IsOpen = false;
         try
         {
-            if (import && role is { } selected)
+            if (change != Change.Reset && role is { } selected)
             {
-                var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
-                foreach (string ext in CustomArtworkImport.Extensions(selected)) picker.FileTypeFilter.Add(ext);
-                var file = await picker.PickSingleFileAsync();
-                if (file is null || ct.IsCancellationRequested) return;
-                Progress.Visibility = Visibility.Visible;
-                await Provider.SetCustomAsync(key, selected, file.Path, ct);
+                if (!await PickAsync(key, selected, change, ct)) return;
             }
             else if (role is { } reset)
             {
@@ -142,14 +137,14 @@ public sealed partial class CustomArtworkEditor : UserControl
                     CloseButtonText = Loc.Get("Common_Cancel"),
                     DefaultButton = ContentDialogButton.Close,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || ct.IsCancellationRequested) return;
+                if (await ShowAsync(dialog, ct) != ContentDialogResult.Primary) return;
                 Provider.ClearCustom(key, _rows.Keys);
             }
             if (ct.IsCancellationRequested) return;
             Device.RefreshArtwork();
             if (preview is { } theme) Preview(theme);
             else if (role is null) Preview(ActualTheme);
-            ShowFeedback(import ? "CustomArt_Imported" : "CustomArt_Restored", InfoBarSeverity.Success);
+            ShowFeedback(change == Change.Reset ? "CustomArt_Restored" : Shared ? "CustomArt_SharedSaved" : "CustomArt_Imported", InfoBarSeverity.Success);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)
@@ -162,10 +157,89 @@ public sealed partial class CustomArtworkEditor : UserControl
         finally
         {
             _operation = null;
-            Editor.IsHitTestVisible = true;
+            Editor.IsHitTestVisible = Scope.IsEnabled = true;
             Progress.Visibility = Visibility.Collapsed;
             if (IsLoaded) Refresh();
         }
+    }
+
+    private async Task<bool> PickAsync(DeviceResourceKey key, DeviceResourceRole role, Change change, CancellationToken ct)
+    {
+        string? current = change == Change.Adjust ? SelectedFile(role)?.Path : null;
+        while (!ct.IsCancellationRequested)
+        {
+            string? path = current;
+            if (path is null)
+            {
+                var picker = new FileOpenPicker(XamlRoot.ContentIslandEnvironment.AppWindowId);
+                foreach (string ext in CustomArtworkImport.PickerExtensions(role))
+                    picker.FileTypeFilter.Add(ext);
+                var file = await picker.PickSingleFileAsync();
+                if (file is null || ct.IsCancellationRequested) return false;
+                path = file.Path;
+            }
+            if (new FileInfo(path).Length > CustomArtworkImport.MaxBytes)
+            {
+                ShowFeedback("CustomArt_TooLarge", InfoBarSeverity.Error);
+                return false;
+            }
+            Progress.Visibility = Visibility.Visible;
+            if (Path.GetExtension(path).ToLowerInvariant() is ".zip" or ".json")
+            {
+                // An authored animation already carries its own framing and timing.
+                await Provider.SetCustomAsync(key, role, path, ct);
+                return true;
+            }
+            bool chooseAgain = false;
+            bool applied = await Provider.EditCustomAsync(key, role, path, async (media, initial) =>
+            {
+                Progress.Visibility = Visibility.Collapsed;
+                if (current is not null && ArtworkFrame.Read(current) is { } saved
+                    && saved.Width == initial.Width && saved.Height == initial.Height) initial = saved;
+                var dialog = CreateComposer(media, role, initial);
+                var result = await ShowAsync(dialog, ct);
+                chooseAgain = result == ContentDialogResult.Secondary;
+                if (result != ContentDialogResult.Primary) return null;
+                Progress.Visibility = Visibility.Visible;
+                return ((ArtworkComposer)dialog.Content).Frame;
+            }, ct);
+            if (!chooseAgain) return applied;
+            current = null;
+        }
+        return false;
+    }
+
+    internal ContentDialog CreateComposer(string media, DeviceResourceRole role, ArtworkFrame initial)
+    {
+        var composer = new ArtworkComposer(media, role, initial, XamlRoot.Size.Width < 560);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = _rows[role].Title,
+            Content = composer,
+            PrimaryButtonText = Loc.Get("CustomArt_Apply"),
+            SecondaryButtonText = Loc.Get("CustomArt_Reselect"),
+            CloseButtonText = Loc.Get("Common_Cancel"),
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = role is DeviceResourceRole.PopupAnimationDark or DeviceResourceRole.DeviceAnimationDark
+                ? ElementTheme.Dark : ActualTheme,
+        };
+        // WinUI can detach content while moving it to the dialog's popup root.
+        dialog.Opened += (_, _) => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (composer.IsLoaded) composer.StartPreview(media, role);
+        });
+        dialog.Closed += (_, _) => composer.StopPreview();
+        return dialog;
+    }
+
+    private async Task<ContentDialogResult> ShowAsync(ContentDialog dialog, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        using var registration = ct.Register(() => DispatcherQueue.TryEnqueue(dialog.Hide));
+        var result = await dialog.ShowAsync();
+        ct.ThrowIfCancellationRequested();
+        return result;
     }
 
     private void OnOpen(object sender, RoutedEventArgs args)

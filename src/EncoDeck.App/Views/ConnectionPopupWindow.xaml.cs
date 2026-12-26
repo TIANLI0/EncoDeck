@@ -74,6 +74,7 @@ public sealed partial class ConnectionPopupWindow : Window
     private bool _finished;
     private bool _huawei;
     private bool _productCard;
+    private ArtworkStage? _theme;
     private bool _huaweiPick;
     private double _huaweiHeight;
     private double _huaweiTextDelay;
@@ -120,6 +121,7 @@ public sealed partial class ConnectionPopupWindow : Window
 
     /// <summary>Diagnostics: show this pop-up media (a pack video or image) instead of the device's.</summary>
     internal string? MediaOverride { get; set; }
+    internal string? PreviewArtwork { get; init; }
 
     /// <summary>Diagnostics: decoder, frames shown and what the battery groups show.</summary>
     internal string DiagnosticState =>
@@ -155,6 +157,7 @@ public sealed partial class ConnectionPopupWindow : Window
         (Scaled.Width, Scaled.Height) = _timeline is null ? (CardWidth, CardHeight) : (PopupLayout.Width, dialogHeight);
         if (_huawei) { width = CardWidth; height = _huaweiHeight; Scaled.Width = width; Scaled.Height = height; }
         if (_productCard) { width = 320; height = 340; Scaled.Width = width; Scaled.Height = height; }
+        if (_theme is not null) { width = Scaled.Width = _theme.Width; height = Scaled.Height = _theme.Height; }
         int pixelWidth = (int)Math.Ceiling(width * scale);
         int pixelHeight = (int)Math.Ceiling(height * scale);
         // An explicit placement (diagnostics) gives the position; the size is always the layout's.
@@ -247,15 +250,23 @@ public sealed partial class ConnectionPopupWindow : Window
     {
         ViewModel.PropertyChanged += OnArtworkChanged;
         bool dark = IsDark;
-        string? path = MediaOverride ?? (dark ? ViewModel.PopupMediaDarkPath : ViewModel.PopupMediaPath);
-        bool isVideo = MediaOverride is not null
-            ? IDeviceResourceProvider.KindOf(MediaOverride) == DeviceResourceKind.Video
+        string? path = PreviewArtwork ?? MediaOverride ?? (dark ? ViewModel.PopupMediaDarkPath : ViewModel.PopupMediaPath);
+        bool isVideo = (PreviewArtwork ?? MediaOverride) is { } previewFile
+            ? IDeviceResourceProvider.KindOf(previewFile) == DeviceResourceKind.Video
             : dark ? ViewModel.PopupMediaDarkIsVideo : ViewModel.PopupMediaIsVideo;
 
         if (isVideo && path is not null && path.Contains(".reconnect.", StringComparison.OrdinalIgnoreCase) && ConfigureHuawei(path)) return;
 
-        bool custom = MediaOverride is null && ViewModel.Artwork(dark ? DeviceResourceRole.PopupAnimationDark : DeviceResourceRole.PopupAnimation)
+        bool custom = PreviewArtwork is not null || MediaOverride is null && ViewModel.Artwork(dark ? DeviceResourceRole.PopupAnimationDark : DeviceResourceRole.PopupAnimation)
             ?.Origin == DeviceResourceOrigin.Custom;
+        if (custom && path is not null && ArtworkFrame.Read(path) is { } frame)
+        {
+            _theme = new ArtworkStage();
+            _theme.LoadMedia(path, DeviceResourceRole.PopupAnimation, frame, preview: false);
+            ThemeCard.Children.Insert(0, _theme);
+            ThemeCard.Visibility = Visibility.Visible;
+            return;
+        }
         bool standalone = custom && path is not null && PopupTimeline.FindConfigFor(path) is null;
         if (standalone || (ViewModel.IsHeadphones && !isVideo))
         {
@@ -773,6 +784,7 @@ public sealed partial class ConnectionPopupWindow : Window
         _passThrough = true;
         WindowInterop.SetClickThrough(this, true);
         OfficialClose.Visibility = Visibility.Collapsed;
+        ThemeClose.Visibility = Visibility.Collapsed;
         CardClose.Visibility = Visibility.Collapsed;
         HeadphoneClose.Visibility = Visibility.Collapsed;
         if (_hovered)
@@ -916,6 +928,7 @@ public sealed partial class ConnectionPopupWindow : Window
         _video = null;
         Picture.Stop();
         ProductPicture.Stop();
+        _theme?.Stop();
         HuaweiPicture.Stop();
     }
 
@@ -928,6 +941,7 @@ public sealed partial class ConnectionPopupWindow : Window
         _hovered = true;
         Picture.Pause();
         if (_productCard) ProductPicture.Pause();
+        if (_theme is not null) { _theme.Pause(); ThemeClose.Visibility = Visibility.Visible; }
         _closeTimer?.Stop();
         if (_timeline is not null) OfficialClose.Visibility = Visibility.Visible;
     }
@@ -938,6 +952,7 @@ public sealed partial class ConnectionPopupWindow : Window
         _hovered = false;
         Picture.Resume();
         if (_productCard) ProductPicture.Resume();
+        if (_theme is not null) { _theme.Resume(); ThemeClose.Visibility = Visibility.Collapsed; }
         OfficialClose.Visibility = Visibility.Collapsed;
         if (!_closing) StartCloseTimer();
     }

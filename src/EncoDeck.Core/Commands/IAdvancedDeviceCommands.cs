@@ -37,6 +37,12 @@ public interface IAdvancedDeviceCommands
 
     Task<CommandResult> SetHeadMotionTypeAsync(int type, CancellationToken cancellationToken = default);
 
+    Task<CommandResult> CalibrateSpineAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(CommandResult.Unsupported("Neck posture calibration"));
+
+    Task<CommandResult> ReadSpineHistoryAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(CommandResult.Unsupported("Neck posture history"));
+
     Task<CommandResult> FindEarbudsAsync(bool ring, CancellationToken cancellationToken = default);
 
     /// <summary>Plays the fit-test tone and waits for the result (stored in <see cref="DeviceState.FitTest"/>).</summary>

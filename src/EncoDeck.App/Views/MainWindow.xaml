@@ -55,6 +55,11 @@
                         <controls:FluentIcon Symbol="bluetooth_connected" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="HealthItem" x:Uid="Nav_Health" Content="Health" Tag="Health" Visibility="Collapsed">
+                    <NavigationViewItem.Icon>
+                        <controls:FluentIcon Symbol="heart_pulse" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Uid="Nav_Devices" Content="Devices" Tag="Devices">
                     <NavigationViewItem.Icon>
                         <controls:FluentIcon Symbol="phone_laptop" />

@@ -27,6 +27,9 @@ internal sealed class FakeOppoDevice
 
     /// <summary>Wear flags per component (left, right, case): 0x07 = in ear, 0x04 = in case lid open.</summary>
     public byte[] Wear { get; set; } = [0x07, 0x07, 0x04];
+    public byte SpineCalibration { get; set; }
+    public byte? SpineResult { get; set; } = 0;
+    public byte[][] SpinePages { get; set; } = [[3, 0]];
 
     /// <summary>Capability bitmap after the status byte (default: the X4's).</summary>
     public byte[] Capabilities { get; set; } = Convert.FromHexString("FF775AEEEE8FA65F1700000000000000");
@@ -183,6 +186,17 @@ internal sealed class FakeOppoDevice
                     : [new OppoFrame(rsp, seq, [0x00, 0x01, 0x01, .. Mask(NoiseIndex, minBytes: 2)])];
             case OppoCommand.QueryEqualizer:
                 return [new OppoFrame(rsp, seq, [0x00, EqualizerPreset])];
+            case OppoCommand.QuerySpineCalibration:
+                return [new OppoFrame(rsp, seq, [0, SpineCalibration])];
+            case OppoCommand.QuerySpineHistory:
+                return SpinePages.Select(page => new OppoFrame(OppoCommand.SpineNotification, seq, page));
+            case OppoCommand.SetDetectionMode:
+                if (CanApply && p is [6, 1] && SpineResult is byte code)
+                {
+                    if (code == 0) SpineCalibration = 1;
+                    return [Ack(request), new OppoFrame(OppoCommand.SpineNotification, seq, [1, code])];
+                }
+                return [Ack(request)];
             case OppoCommand.QueryFeatureStatus:
             {
                 if (_pendingFeature is { } pending)

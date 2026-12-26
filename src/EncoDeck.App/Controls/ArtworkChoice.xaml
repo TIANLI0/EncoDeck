@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="EncoDeck.App.Controls.ArtworkChoice"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:EncoDeck.App.Controls">
+    <Grid ColumnSpacing="12" RowSpacing="6" SizeChanged="OnSizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border x:Name="Tile" Width="60" Height="60" CornerRadius="10" VerticalAlignment="Center"
+                Background="{ThemeResource ControlAltFillColorSecondaryBrush}">
+            <Grid>
+                <controls:FluentIcon x:Name="Glyph" FontSize="25" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <Image x:Name="Picture" Stretch="Uniform" />
+            </Grid>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock x:Name="Heading" TextWrapping="Wrap" />
+            <TextBlock x:Name="Description" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+            <TextBlock x:Name="Status" TextTrimming="CharacterEllipsis" Style="{StaticResource CaptionTextBlockStyle}"
+                       Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        </StackPanel>
+        <StackPanel x:Name="Actions" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right"
+                    Orientation="Horizontal" Spacing="6">
+            <Button x:Name="Preview" />
+            <Button x:Name="Pick" />
+            <Button x:Name="Adjust">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:FluentIcon Symbol="crop" FontSize="16" />
+                    <TextBlock x:Name="AdjustLabel" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="Restore">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:FluentIcon Symbol="arrow_reset" FontSize="16" />
+                    <TextBlock x:Name="RestoreLabel" />
+                </StackPanel>
+            </Button>
+        </StackPanel>
+    </Grid>
+</UserControl>

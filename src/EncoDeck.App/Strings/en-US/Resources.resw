@@ -131,7 +131,60 @@
   <data name="Nav_Devices.Content" xml:space="preserve"><value>Devices</value></data>
   <data name="Nav_Settings.Content" xml:space="preserve"><value>Settings</value></data>
   <data name="Nav_Labs.Content" xml:space="preserve"><value>Labs</value></data>
-  <data name="Labs_Summary.Text" xml:space="preserve"><value>Experimental audio features. They change Windows Bluetooth or audio settings and are not guaranteed to work on every device.</value></data>
+  <data name="Labs_Summary.Text" xml:space="preserve"><value>These features are experimental. Some audio options change Windows Bluetooth or audio settings.</value></data>
+  <data name="Labs_Spine.Header" xml:space="preserve"><value>Neck health</value></data>
+  <data name="Labs_Spine.Description" xml:space="preserve"><value>Show Health in the sidebar and sync the last 7 days of posture data. Turning this off clears local history and keeps your earbuds’ monitoring settings.</value></data>
+  <data name="Nav_Health.Content" xml:space="preserve"><value>Health</value></data>
+  <data name="Toggle_WindNoiseReduction" xml:space="preserve"><value>Wind noise reduction</value></data>
+  <data name="Toggle_WindNoiseReduction_Description" xml:space="preserve"><value>Reduce wind noise. Turning this off keeps your current noise control mode.</value></data>
+  <data name="Health_Title.Text" xml:space="preserve"><value>Neck health</value></data>
+  <data name="Health_ClearFailed" xml:space="preserve"><value>Sync stopped, but local history could not be erased. Check file permissions, close apps using the file and restart EncoDeck.</value></data>
+  <data name="Health_WholeHours" xml:space="preserve"><value>{0} h</value></data>
+  <data name="Health_Hourly.Header" xml:space="preserve"><value>Hourly breakdown</value></data>
+  <data name="Health_HourDetail" xml:space="preserve"><value>Looking down {0}  ·  Tracked {1}</value></data>
+  <data name="Health_Checking" xml:space="preserve"><value>Checking earbud calibration…</value></data>
+  <data name="Health_Unknown" xml:space="preserve"><value>Calibration status unavailable. EncoDeck will check again automatically.</value></data>
+  <data name="Health_Offline" xml:space="preserve"><value>{0}  ·  Saved on this PC, last synced {1}</value></data>
+  <data name="Health_Today" xml:space="preserve"><value>Today</value></data>
+  <data name="Health_Week" xml:space="preserve"><value>Last 7 days  ·  Looking down {0}%  ·  Tracked wear time {1}</value></data>
+  <data name="Health_WeekEmpty" xml:space="preserve"><value>Time looking down over the last 7 days</value></data>
+  <data name="Health_Missing" xml:space="preserve"><value>No data recorded for this day.</value></data>
+  <data name="Health_StorageWarning.Text" xml:space="preserve"><value>Can’t access local history. Check disk space and file permissions.</value></data>
+  <data name="Health_Worn.Text" xml:space="preserve"><value>Tracked wear time</value></data>
+  <data name="Health_Down.Text" xml:space="preserve"><value>Time looking down</value></data>
+  <data name="Health_Ratio.Text" xml:space="preserve"><value>Time looking down (%)</value></data>
+  <data name="Health_Bar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Percentage of time looking down</value></data>
+  <data name="Health_Calibration.Header" xml:space="preserve"><value>Posture calibration</value></data>
+  <data name="Health_Monitor.Header" xml:space="preserve"><value>Monitor neck posture</value></data>
+  <data name="Health_Monitor.Description" xml:space="preserve"><value>Your earbuds track head posture while you wear both of them.</value></data>
+  <data name="Health_Reminders.Text" xml:space="preserve"><value>Earbud reminders</value></data>
+  <data name="Health_Fatigue.Header" xml:space="preserve"><value>Neck fatigue reminder</value></data>
+  <data name="Health_Fatigue.Description" xml:space="preserve"><value>Get a reminder to rest after looking down for a long time.</value></data>
+  <data name="Health_Exercise.Header" xml:space="preserve"><value>Neck exercise reminder</value></data>
+  <data name="Health_Exercise.Description" xml:space="preserve"><value>Get a reminder to move your neck.</value></data>
+  <data name="Health_Tone.Header" xml:space="preserve"><value>Reminder sound</value></data>
+  <data name="Health_Tone.Description" xml:space="preserve"><value>Play a sound through your earbuds for reminders.</value></data>
+  <data name="Health_Privacy.Text" xml:space="preserve"><value>The last 7 days are encrypted on this PC, kept separately for each device and never uploaded. Turn off Neck health in Labs to erase local records. For personal reference only.</value></data>
+  <data name="Health_Unsupported" xml:space="preserve"><value>These earbuds or their firmware do not support neck health.</value></data>
+  <data name="Health_Connect" xml:space="preserve"><value>Connect supported earbuds to sync the last 7 days automatically.</value></data>
+  <data name="Health_SyncFailed" xml:space="preserve"><value>Couldn’t sync. EncoDeck will try again shortly.</value></data>
+  <data name="Health_Updated" xml:space="preserve"><value>{0}  ·  Last synced at {1}</value></data>
+  <data name="Health_Syncing" xml:space="preserve"><value>Syncing posture data from your earbuds…</value></data>
+  <data name="Health_NoData" xml:space="preserve"><value>No records yet today. Wear both earbuds for a while and your data will update automatically.</value></data>
+  <data name="Health_TurnOn" xml:space="preserve"><value>Turn on neck posture monitoring to start tracking today’s data.</value></data>
+  <data name="Health_HoldStill" xml:space="preserve"><value>Calibrating. Look straight ahead and hold still…</value></data>
+  <data name="Health_PhoneCalibration" xml:space="preserve"><value>Calibrate your posture on your phone first.</value></data>
+  <data name="Health_WearBoth" xml:space="preserve"><value>Wear both earbuds to calibrate.</value></data>
+  <data name="Health_Calibrated" xml:space="preserve"><value>Your earbuds are calibrated and ready. Recalibrate if you adjust the fit.</value></data>
+  <data name="Health_Prepare" xml:space="preserve"><value>Wear both earbuds, sit upright and look straight ahead. Hold still until calibration finishes.</value></data>
+  <data name="Health_Redo" xml:space="preserve"><value>Recalibrate</value></data>
+  <data name="Health_Start" xml:space="preserve"><value>Calibrate</value></data>
+  <data name="Health_Breakdown" xml:space="preserve"><value>Upright {0}  ·  Slight tilt {1}  ·  Deep tilt {2}</value></data>
+  <data name="Health_Hours" xml:space="preserve"><value>{0} h {1} min</value></data>
+  <data name="Health_Minutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="Health_Seconds" xml:space="preserve"><value>{0} s</value></data>
+  <data name="Health_Success" xml:space="preserve"><value>Calibration complete.</value></data>
+  <data name="Health_Failed" xml:space="preserve"><value>Calibration failed. Check the fit of both earbuds and hold still while trying again.</value></data>
   <data name="Home_GenericModel.Title" xml:space="preserve"><value>Unrecognized model</value></data>
   <data name="Home_NoDevice_Title.Text" xml:space="preserve"><value>No supported earbuds found</value></data>
   <data name="Home_NoDevice_Body.Text" xml:space="preserve"><value>Pair your earbuds in Windows Bluetooth settings first. EncoDeck finds paired earbuds automatically.</value></data>
@@ -465,33 +518,63 @@
   <data name="Home_DeviceNotConnected" xml:space="preserve"><value>Not connected</value></data>
   <data name="Home_DeviceDisconnect_Title" xml:space="preserve"><value>Disconnect “{0}”?</value></data>
   <data name="Home_DeviceDisconnect_Message" xml:space="preserve"><value>The earbuds disconnect from this device. You can connect it again here.</value></data>
-  <data name="CustomArt_Title.Text" xml:space="preserve"><value>Custom artwork</value></data>
-  <data name="CustomArt_Hint" xml:space="preserve"><value>{0} · Import an image, video, Lottie JSON or HeyMelody ZIP for the popup. A preview opens after import.</value></data>
-  <data name="CustomArt_ChooseDevice" xml:space="preserve"><value>Select headphones in Devices to customize the popup and Home artwork.</value></data>
+  <data name="CustomArt_Title.Text" xml:space="preserve"><value>Personalize your headphones</value></data>
+  <data name="CustomArt_Hint" xml:space="preserve"><value>For {0}. Preview before applying. The original file stays untouched.</value></data>
+  <data name="CustomArt_ChooseDevice" xml:space="preserve"><value>Set up a shared popup now. Select headphones to change their own popup and Home image.</value></data>
   <data name="CustomArt_Popup" xml:space="preserve"><value>Connection popup</value></data>
-  <data name="CustomArt_PopupDark" xml:space="preserve"><value>Connection popup · Dark</value></data>
-  <data name="CustomArt_Home.Header" xml:space="preserve"><value>Home images and animations</value></data>
-  <data name="CustomArt_Device" xml:space="preserve"><value>Main image</value></data>
-  <data name="CustomArt_Motion" xml:space="preserve"><value>Home animation</value></data>
-  <data name="CustomArt_MotionDark" xml:space="preserve"><value>Home animation · Dark</value></data>
+  <data name="CustomArt_PopupDark" xml:space="preserve"><value>Dark mode popup</value></data>
+  <data name="CustomArt_Home.Header" xml:space="preserve"><value>More options · Dark mode, earbuds and case images</value></data>
+  <data name="CustomArt_Device" xml:space="preserve"><value>Quick panel and fallback image</value></data>
+  <data name="CustomArt_Motion" xml:space="preserve"><value>Home image or animation</value></data>
+  <data name="CustomArt_MotionDark" xml:space="preserve"><value>Home image or animation in dark mode</value></data>
   <data name="CustomArt_Open.Content" xml:space="preserve"><value>Open custom folder</value></data>
-  <data name="CustomArt_ResetAll.Content" xml:space="preserve"><value>Reset all</value></data>
+  <data name="CustomArt_ResetAll.Content" xml:space="preserve"><value>Restore all defaults</value></data>
   <data name="CustomArt_Preview" xml:space="preserve"><value>Preview</value></data>
-  <data name="CustomArt_Import" xml:space="preserve"><value>Import…</value></data>
-  <data name="CustomArt_Reset" xml:space="preserve"><value>Reset</value></data>
-  <data name="CustomArt_Inherited" xml:space="preserve"><value>Uses the default custom import</value></data>
-  <data name="CustomArt_Local" xml:space="preserve"><value>Custom · {0}</value></data>
-  <data name="CustomArt_Online" xml:space="preserve"><value>Official artwork</value></data>
-  <data name="CustomArt_Pack" xml:space="preserve"><value>Local artwork pack</value></data>
-  <data name="CustomArt_FollowDefault" xml:space="preserve"><value>Uses the default artwork</value></data>
+  <data name="CustomArt_Import" xml:space="preserve"><value>Choose…</value></data>
+  <data name="CustomArt_Reset" xml:space="preserve"><value>Restore default</value></data>
+  <data name="CustomArt_Inherited" xml:space="preserve"><value>Uses your main selection</value></data>
+  <data name="CustomArt_Local" xml:space="preserve"><value>In use · {0}</value></data>
+  <data name="CustomArt_Online" xml:space="preserve"><value>Default · EncoAPI</value></data>
+  <data name="CustomArt_Pack" xml:space="preserve"><value>Local file</value></data>
+  <data name="CustomArt_FollowDefault" xml:space="preserve"><value>Uses the default</value></data>
   <data name="CustomArt_Default" xml:space="preserve"><value>Default</value></data>
-  <data name="CustomArt_ResetTitle" xml:space="preserve"><value>Reset all custom artwork?</value></data>
-  <data name="CustomArt_ResetMessage" xml:space="preserve"><value>Remove the custom popups, images and animations for {0} and restore the defaults. Your original files and downloaded cache will be kept.</value></data>
-  <data name="CustomArt_Imported" xml:space="preserve"><value>Artwork applied to the selected headphones.</value></data>
-  <data name="CustomArt_Restored" xml:space="preserve"><value>Default artwork restored.</value></data>
-  <data name="CustomArt_Invalid" xml:space="preserve"><value>The previous artwork was kept. Choose a playable file up to 64 MB, a self-contained Lottie animation or a HeyMelody popup pack with config.json.</value></data>
-  <data name="CustomArt_Failed" xml:space="preserve"><value>Could not access the artwork. Check the file, available space and folder permissions.</value></data>
-  <data name="Settings_Artwork.Text" xml:space="preserve"><value>Online device artwork</value></data>
+  <data name="CustomArt_ResetTitle" xml:space="preserve"><value>Restore the original look?</value></data>
+  <data name="CustomArt_ResetMessage" xml:space="preserve"><value>Remove your custom popup, images and animations for {0}. Your original files will be kept.</value></data>
+  <data name="CustomArt_Imported" xml:space="preserve"><value>Applied to these headphones.</value></data>
+  <data name="CustomArt_Restored" xml:space="preserve"><value>Default appearance restored.</value></data>
+  <data name="CustomArt_Invalid" xml:space="preserve"><value>Can't open this file. Your previous choice is safe. Try JPG, PNG, GIF or an MP4 that plays on this PC.</value></data>
+  <data name="CustomArt_Failed" xml:space="preserve"><value>Couldn’t open or save the file. Check that it still exists and there’s enough free space.</value></data>
+  <data name="CustomArt_TooLarge" xml:space="preserve"><value>This file exceeds 64 MB. Choose a smaller image or trim the video first.</value></data>
+  <data name="CustomArt_PickMedia" xml:space="preserve"><value>Choose image or video</value></data>
+  <data name="CustomArt_Adjust" xml:space="preserve"><value>Edit framing</value></data>
+  <data name="CustomArt_NightHint.Text" xml:space="preserve"><value>Your main choice also works in dark mode. Pick a different one here if you like.</value></data>
+  <data name="CustomArt_PackHint.Text" xml:space="preserve"><value>To use a HeyMelody popup, choose its ZIP or extracted config.json under Connection popup. Popups and Home animations also accept Lottie JSON.</value></data>
+  <data name="CustomArt_Apply" xml:space="preserve"><value>Apply</value></data>
+  <data name="CustomArt_Reselect" xml:space="preserve"><value>Choose another</value></data>
+  <data name="CustomArt_Framing.Text" xml:space="preserve"><value>Framing</value></data>
+  <data name="CustomArt_Fill.Content" xml:space="preserve"><value>Fill</value></data>
+  <data name="CustomArt_Fit.Content" xml:space="preserve"><value>Fit all</value></data>
+  <data name="CustomArt_Zoom.Text" xml:space="preserve"><value>Zoom</value></data>
+  <data name="CustomArt_Rotate.Text" xml:space="preserve"><value>Rotate</value></data>
+  <data name="CustomArt_Recenter.Text" xml:space="preserve"><value>Reset</value></data>
+  <data name="CustomArt_Details.Text" xml:space="preserve"><value>Show on popup</value></data>
+  <data name="CustomArt_ShowTitle.Content" xml:space="preserve"><value>Device name</value></data>
+  <data name="CustomArt_ShowBattery.Content" xml:space="preserve"><value>Battery levels</value></data>
+  <data name="CustomArt_Drag" xml:space="preserve"><value>Drag or use the arrow keys to move. Scroll to zoom. Choose Fit all to keep the edges.</value></data>
+  <data name="CustomArt_Whole" xml:space="preserve"><value>The entire image is visible. To crop the edges, choose Fill and drag.</value></data>
+  <data name="CustomArt_KeepMotion" xml:space="preserve"><value>The entire animation plays at its original aspect ratio.</value></data>
+  <data name="CustomArt_HomeHint" xml:space="preserve"><value>Replace the large picture on Home with a photo, GIF or video.</value></data>
+  <data name="CustomArt_PopupHint" xml:space="preserve"><value>Shown when you connect. Choose a photo, animated GIF or a short video. Videos play silently.</value></data>
+  <data name="CustomArt_ThisDevice.Content" xml:space="preserve"><value>This device</value></data>
+  <data name="CustomArt_Shared.Content" xml:space="preserve"><value>Shared popup</value></data>
+  <data name="CustomArt_Scope" xml:space="preserve"><value>Apply to</value></data>
+  <data name="CustomArt_SharedHint" xml:space="preserve"><value>For headphones without their own popup. Individual choices and EncoAPI animations take priority.</value></data>
+  <data name="CustomArt_UsingShared" xml:space="preserve"><value>Using the shared popup</value></data>
+  <data name="CustomArt_SharedSaved" xml:space="preserve"><value>Shared popup saved. Headphones without a popup will use it when connected.</value></data>
+  <data name="CustomArt_SharedEmpty" xml:space="preserve"><value>No shared popup yet</value></data>
+  <data name="CustomArt_ShowIcon.Content" xml:space="preserve"><value>Headphone icon</value></data>
+  <data name="CustomArt_Example" xml:space="preserve"><value>Headphones</value></data>
+  <data name="Settings_Artwork.Text" xml:space="preserve"><value>Online images and animations</value></data>
   <data name="Settings_ArtworkOpenFolder.Content" xml:space="preserve"><value>Open cache folder</value></data>
   <data name="Settings_ArtworkRedownload.Content" xml:space="preserve"><value>Download again</value></data>
   <data name="Settings_ArtworkUpdated.Header" xml:space="preserve"><value>Last updated</value></data>
@@ -499,7 +582,7 @@
   <data name="Settings_ArtworkSource.Header" xml:space="preserve"><value>Source</value></data>
   <data name="Settings_ArtworkSource.Description" xml:space="preserve"><value>A community service.</value></data>
   <data name="Artwork_Device" xml:space="preserve"><value>{0} · product ID {1} · color {2}</value></data>
-  <data name="Artwork_NoDevice" xml:space="preserve"><value>No device artwork available to download</value></data>
+  <data name="Artwork_NoDevice" xml:space="preserve"><value>No online images or animations. You can still choose your own files above.</value></data>
   <data name="Artwork_Checking" xml:space="preserve"><value>Checking for artwork…</value></data>
   <data name="Artwork_Downloading" xml:space="preserve"><value>Downloading package {0} of {1}…</value></data>
   <data name="Artwork_DownloadingBytes" xml:space="preserve"><value>Downloading package {0} of {1} ({2} of {3})</value></data>
@@ -511,7 +594,7 @@
   <data name="Artwork_KeepingCache" xml:space="preserve"><value>The existing artwork is still used.</value></data>
   <data name="Artwork_Error_Offline" xml:space="preserve"><value>Could not reach the artwork server. Check your internet connection and try again.</value></data>
   <data name="Artwork_Error_Server" xml:space="preserve"><value>The artwork server is temporarily unavailable. Try again later.</value></data>
-  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>No online artwork for this model or color. You can import your own artwork above.</value></data>
+  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>EncoAPI has no images or animations for this model. You can still use a photo, GIF or video.</value></data>
   <data name="Artwork_Error_InvalidData" xml:space="preserve"><value>The downloaded artwork failed the integrity check and was discarded. Try again later.</value></data>
   <data name="Artwork_Error_Storage" xml:space="preserve"><value>Could not write the artwork cache. Check disk space and permissions.</value></data>
   <data name="Artwork_Error_Other" xml:space="preserve"><value>Downloading the artwork failed. Try again later.</value></data>

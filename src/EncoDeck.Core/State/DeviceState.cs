@@ -38,6 +38,9 @@ public sealed record DeviceState
 
     public Observed<WearStatus>? Wear { get; init; }
 
+    /// <summary>Only for the current control session while the health experiment is enabled.</summary>
+    public SpineHealthState SpineHealth { get; init; } = new();
+
     public Observed<NoiseControlState>? NoiseControl { get; init; }
 
     public Observed<EqualizerState>? Equalizer { get; init; }

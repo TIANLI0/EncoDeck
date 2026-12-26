@@ -202,7 +202,9 @@ public partial class App : Application
             // --language ja-JP: render in that UI language (a normal start re-applies the user's setting).
             int languageArg = Array.FindIndex(commandLine, a => string.Equals(a, "--language", StringComparison.OrdinalIgnoreCase));
             if (languageArg >= 0 && languageArg + 1 < commandLine.Length) ApplyLanguage(commandLine[languageArg + 1]);
-            _ = UiSnapshot.RunAsync(this, outDir, _dispatcher, modelFile, artworkDirectory, profileId, bridgeInstance, deviceName).ContinueWith(
+            int editArg = Array.FindIndex(commandLine, a => string.Equals(a, "--edit-artwork", StringComparison.OrdinalIgnoreCase));
+            string? editFile = editArg >= 0 && editArg + 1 < commandLine.Length ? commandLine[editArg + 1] : null;
+            _ = UiSnapshot.RunAsync(this, outDir, _dispatcher, modelFile, artworkDirectory, profileId, bridgeInstance, deviceName, editFile).ContinueWith(
                 t =>
                 {
                     if (t.Exception is { } ex) File.WriteAllText(Path.Combine(outDir, "fatal.txt"), ex.ToString());

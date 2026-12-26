@@ -7,6 +7,7 @@ using EncoDeck.Core.Profiles;
 using EncoDeck.Core.State;
 using EncoDeck.Platform.A2dpBridge;
 using EncoDeck.Platform.Cache;
+using EncoDeck.Platform.Health;
 using EncoDeck.Platform.LeAudioSync;
 using EncoDeck.Platform.Logging;
 using EncoDeck.Platform.Packaging;
@@ -43,6 +44,7 @@ public sealed class AppHost : IAsyncDisposable
         WindowsCodec = new WindowsCodecCompanion(paths.Root, store, loggers.CreateLogger<WindowsCodecCompanion>());
         A2dpDriver = new A2dpDriverCompanion(store, loggers.CreateLogger<A2dpDriverCompanion>());
         LeAudioTransport = new LeAudioTransportKeeper(store, devices, loggers.CreateLogger<LeAudioTransportKeeper>());
+        SpineHealth = new SpineHealthSync(store, settings, devices.ReadSpineHistoryAsync, Path.Combine(paths.Root, "neck-health.dat"));
         if (devices is DeviceManager manager)
         {
             manager.BridgeConnector = new A2dpBridgeChannelConnector(() => Bridge.Monitor, loggers.CreateLogger<A2dpBridgeChannelConnector>());
@@ -103,6 +105,7 @@ public sealed class AppHost : IAsyncDisposable
 
     /// <summary>Puts earbuds switched to LC3 back on LC3 after they lost it (EncoDeck restarted, sleep, case closed).</summary>
     public LeAudioTransportKeeper LeAudioTransport { get; }
+    private SpineHealthSync SpineHealth { get; }
 
     public StartupRegistration Startup { get; } = new();
 
@@ -162,6 +165,7 @@ public sealed class AppHost : IAsyncDisposable
         Cache.Start();
         Resources.StartWatching();
         ResourceSync.Start();
+        SpineHealth.Start();
         Devices.Start();
         Bridge.Start();
         LeAudioSync.Start();
@@ -179,6 +183,7 @@ public sealed class AppHost : IAsyncDisposable
         // link and they drop LE with it, and an LE link dropped mid-stream can leave Windows' LE Audio output unusable
         // ("device in use") until Bluetooth restarts (Enco X4 on Intel). Give Windows a moment to close the stream.
         LeAudioTransport.Dispose();
+        await SpineHealth.DisposeAsync();
         bool streaming = LeAudioSync.Guard.Status.State is not (LeAudioSyncState.Off or LeAudioSyncState.Unsupported or LeAudioSyncState.WaitingForDevice);
         await LeAudioSync.DisposeAsync();
         if (streaming) await Task.Delay(500);

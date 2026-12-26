@@ -279,6 +279,7 @@ public sealed partial class OppoDeviceController : IAdvancedDeviceCommands
 
     public async Task<CommandResult> RunFitTestAsync(CancellationToken cancellationToken = default)
     {
+        if (_store.Current.SpineHealth.Calibrating) return new(CommandStatus.Rejected, "calibrating");
         if (!IsAvailable(DeviceCapability.FitTest)) return CommandResult.Unsupported("Fit test is not available on this model.");
         static bool NotWorn(WearStatus? wear) => wear is not null && (wear.LeftInEar != true || wear.RightInEar != true);
         if (NotWorn(_store.Current.Wear?.Value))

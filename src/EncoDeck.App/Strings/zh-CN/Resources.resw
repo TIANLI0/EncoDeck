@@ -131,7 +131,60 @@
   <data name="Nav_Devices.Content" xml:space="preserve"><value>设备</value></data>
   <data name="Nav_Settings.Content" xml:space="preserve"><value>设置</value></data>
   <data name="Nav_Labs.Content" xml:space="preserve"><value>实验室</value></data>
-  <data name="Labs_Summary.Text" xml:space="preserve"><value>实验性音频功能。这些功能会更改 Windows 蓝牙或音频设置，不保证适用于所有设备。</value></data>
+  <data name="Labs_Summary.Text" xml:space="preserve"><value>这里的功能尚在测试，部分音频选项会更改 Windows 蓝牙或音频设置。</value></data>
+  <data name="Labs_Spine.Header" xml:space="preserve"><value>颈椎健康</value></data>
+  <data name="Labs_Spine.Description" xml:space="preserve"><value>在侧边栏显示「健康」，自动同步耳机最近 7 天的姿态数据。关闭后清除本机记录，保留耳机的监测设置。</value></data>
+  <data name="Nav_Health.Content" xml:space="preserve"><value>健康</value></data>
+  <data name="Toggle_WindNoiseReduction" xml:space="preserve"><value>防风噪</value></data>
+  <data name="Toggle_WindNoiseReduction_Description" xml:space="preserve"><value>减弱风声。关闭后保留当前降噪模式。</value></data>
+  <data name="Health_Title.Text" xml:space="preserve"><value>颈椎健康</value></data>
+  <data name="Health_ClearFailed" xml:space="preserve"><value>自动同步已停止，但本机记录未能删除。请检查文件权限，关闭占用文件的程序后重启 EncoDeck。</value></data>
+  <data name="Health_WholeHours" xml:space="preserve"><value>{0}小时</value></data>
+  <data name="Health_Hourly.Header" xml:space="preserve"><value>按小时查看</value></data>
+  <data name="Health_HourDetail" xml:space="preserve"><value>低头 {0}  ·  有效佩戴 {1}</value></data>
+  <data name="Health_Checking" xml:space="preserve"><value>正在确认耳机的校准状态…</value></data>
+  <data name="Health_Unknown" xml:space="preserve"><value>暂时无法确认校准状态，稍后会自动重试。</value></data>
+  <data name="Health_Offline" xml:space="preserve"><value>{0}  ·  本机记录，上次同步于 {1}</value></data>
+  <data name="Health_Today" xml:space="preserve"><value>今天</value></data>
+  <data name="Health_Week" xml:space="preserve"><value>近 7 天低头占比 {0}%  ·  有效佩戴 {1}</value></data>
+  <data name="Health_WeekEmpty" xml:space="preserve"><value>近 7 天低头占比</value></data>
+  <data name="Health_Missing" xml:space="preserve"><value>这一天没有有效记录。</value></data>
+  <data name="Health_StorageWarning.Text" xml:space="preserve"><value>无法访问本机记录。请检查磁盘空间和文件权限。</value></data>
+  <data name="Health_Worn.Text" xml:space="preserve"><value>有效佩戴时长</value></data>
+  <data name="Health_Down.Text" xml:space="preserve"><value>低头时长</value></data>
+  <data name="Health_Ratio.Text" xml:space="preserve"><value>低头占比</value></data>
+  <data name="Health_Bar.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>低头占比</value></data>
+  <data name="Health_Calibration.Header" xml:space="preserve"><value>姿态校准</value></data>
+  <data name="Health_Monitor.Header" xml:space="preserve"><value>颈椎姿态监测</value></data>
+  <data name="Health_Monitor.Description" xml:space="preserve"><value>双耳佩戴时，耳机会记录头部姿态。</value></data>
+  <data name="Health_Reminders.Text" xml:space="preserve"><value>耳机提醒</value></data>
+  <data name="Health_Fatigue.Header" xml:space="preserve"><value>颈椎疲劳提醒</value></data>
+  <data name="Health_Fatigue.Description" xml:space="preserve"><value>长时间低头时，提醒你抬头休息。</value></data>
+  <data name="Health_Exercise.Header" xml:space="preserve"><value>颈部活动提醒</value></data>
+  <data name="Health_Exercise.Description" xml:space="preserve"><value>提醒你适时活动颈部。</value></data>
+  <data name="Health_Tone.Header" xml:space="preserve"><value>耳机提示音</value></data>
+  <data name="Health_Tone.Description" xml:space="preserve"><value>通过耳机播放提醒音。</value></data>
+  <data name="Health_Privacy.Text" xml:space="preserve"><value>仅在本机按耳机加密保存最近 7 天的记录，不会上传。关闭实验室中的「颈椎健康」可清除本机记录。数据仅供日常参考。</value></data>
+  <data name="Health_Unsupported" xml:space="preserve"><value>当前耳机或固件不支持颈椎健康。</value></data>
+  <data name="Health_Connect" xml:space="preserve"><value>连接支持颈椎健康的耳机后，将自动同步最近 7 天的数据。</value></data>
+  <data name="Health_SyncFailed" xml:space="preserve"><value>暂时无法同步，稍后会自动重试。</value></data>
+  <data name="Health_Updated" xml:space="preserve"><value>{0}  ·  {1} 自动更新</value></data>
+  <data name="Health_Syncing" xml:space="preserve"><value>正在从耳机同步姿态数据…</value></data>
+  <data name="Health_NoData" xml:space="preserve"><value>今天还没有记录。戴上两只耳机一段时间后，数据会自动更新。</value></data>
+  <data name="Health_TurnOn" xml:space="preserve"><value>开启颈椎姿态监测后，今日数据会自动更新。</value></data>
+  <data name="Health_HoldStill" xml:space="preserve"><value>正在校准，请目视前方并保持不动…</value></data>
+  <data name="Health_PhoneCalibration" xml:space="preserve"><value>请先在手机上完成姿态校准。</value></data>
+  <data name="Health_WearBoth" xml:space="preserve"><value>请戴好左右两只耳机再校准。</value></data>
+  <data name="Health_Calibrated" xml:space="preserve"><value>耳机已校准，可直接使用。佩戴位置变化后可重新校准。</value></data>
+  <data name="Health_Prepare" xml:space="preserve"><value>请戴好两只耳机，坐直并目视前方。开始后保持不动，直到校准完成。</value></data>
+  <data name="Health_Redo" xml:space="preserve"><value>重新校准</value></data>
+  <data name="Health_Start" xml:space="preserve"><value>开始校准</value></data>
+  <data name="Health_Breakdown" xml:space="preserve"><value>正常 {0}　·　轻度低头 {1}　·　重度低头 {2}</value></data>
+  <data name="Health_Hours" xml:space="preserve"><value>{0}小时{1}分</value></data>
+  <data name="Health_Minutes" xml:space="preserve"><value>{0}分钟</value></data>
+  <data name="Health_Seconds" xml:space="preserve"><value>{0}秒</value></data>
+  <data name="Health_Success" xml:space="preserve"><value>校准完成。</value></data>
+  <data name="Health_Failed" xml:space="preserve"><value>未能完成校准，请戴好两只耳机并保持不动后重试。</value></data>
   <data name="Home_GenericModel.Title" xml:space="preserve"><value>未识别的型号</value></data>
   <data name="Home_NoDevice_Title.Text" xml:space="preserve"><value>没有找到支持的耳机</value></data>
   <data name="Home_NoDevice_Body.Text" xml:space="preserve"><value>请先在 Windows 蓝牙设置中配对耳机。配对后 EncoDeck 会自动发现它。</value></data>
@@ -465,33 +518,63 @@
   <data name="Home_DeviceNotConnected" xml:space="preserve"><value>未连接</value></data>
   <data name="Home_DeviceDisconnect_Title" xml:space="preserve"><value>断开“{0}”？</value></data>
   <data name="Home_DeviceDisconnect_Message" xml:space="preserve"><value>耳机将与这台设备断开连接，之后可以在这里重新连接。</value></data>
-  <data name="CustomArt_Title.Text" xml:space="preserve"><value>自定义素材</value></data>
-  <data name="CustomArt_Hint" xml:space="preserve"><value>{0} · 弹窗可导入图片、视频、Lottie JSON 或欢律 ZIP 包。导入后会自动预览。</value></data>
-  <data name="CustomArt_ChooseDevice" xml:space="preserve"><value>请先在「设备」中选择耳机，再导入弹窗和首页素材。</value></data>
+  <data name="CustomArt_Title.Text" xml:space="preserve"><value>耳机外观</value></data>
+  <data name="CustomArt_Hint" xml:space="preserve"><value>正在设置 {0}。可以先预览再应用，不会改动原文件。</value></data>
+  <data name="CustomArt_ChooseDevice" xml:space="preserve"><value>可以先设置通用弹窗。选中耳机后，还能单独更换它的弹窗和首页图片。</value></data>
   <data name="CustomArt_Popup" xml:space="preserve"><value>连接弹窗</value></data>
-  <data name="CustomArt_PopupDark" xml:space="preserve"><value>连接弹窗 · 深色</value></data>
-  <data name="CustomArt_Home.Header" xml:space="preserve"><value>首页图片与动画</value></data>
-  <data name="CustomArt_Device" xml:space="preserve"><value>首页主图</value></data>
-  <data name="CustomArt_Motion" xml:space="preserve"><value>首页动画</value></data>
-  <data name="CustomArt_MotionDark" xml:space="preserve"><value>首页动画 · 深色</value></data>
-  <data name="CustomArt_Open.Content" xml:space="preserve"><value>打开素材文件夹</value></data>
-  <data name="CustomArt_ResetAll.Content" xml:space="preserve"><value>全部还原</value></data>
+  <data name="CustomArt_PopupDark" xml:space="preserve"><value>深色模式的连接弹窗</value></data>
+  <data name="CustomArt_Home.Header" xml:space="preserve"><value>更多设置 · 深色模式、左右耳和充电盒图片</value></data>
+  <data name="CustomArt_Device" xml:space="preserve"><value>快捷面板和首页备用图片</value></data>
+  <data name="CustomArt_Motion" xml:space="preserve"><value>首页图片与动画</value></data>
+  <data name="CustomArt_MotionDark" xml:space="preserve"><value>深色模式的首页图片与动画</value></data>
+  <data name="CustomArt_Open.Content" xml:space="preserve"><value>打开自定义文件夹</value></data>
+  <data name="CustomArt_ResetAll.Content" xml:space="preserve"><value>全部恢复默认</value></data>
   <data name="CustomArt_Preview" xml:space="preserve"><value>预览</value></data>
-  <data name="CustomArt_Import" xml:space="preserve"><value>导入…</value></data>
-  <data name="CustomArt_Reset" xml:space="preserve"><value>还原</value></data>
-  <data name="CustomArt_Inherited" xml:space="preserve"><value>跟随自定义素材</value></data>
-  <data name="CustomArt_Local" xml:space="preserve"><value>自定义 · {0}</value></data>
-  <data name="CustomArt_Online" xml:space="preserve"><value>官方素材</value></data>
-  <data name="CustomArt_Pack" xml:space="preserve"><value>本地素材包</value></data>
-  <data name="CustomArt_FollowDefault" xml:space="preserve"><value>跟随默认素材</value></data>
-  <data name="CustomArt_Default" xml:space="preserve"><value>默认显示</value></data>
-  <data name="CustomArt_ResetTitle" xml:space="preserve"><value>还原全部自定义素材？</value></data>
-  <data name="CustomArt_ResetMessage" xml:space="preserve"><value>将移除 {0} 的自定义弹窗、首页图片和动画，恢复默认显示。原始文件和下载缓存都会保留。</value></data>
-  <data name="CustomArt_Imported" xml:space="preserve"><value>已导入并应用到当前耳机。</value></data>
-  <data name="CustomArt_Restored" xml:space="preserve"><value>已还原默认素材。</value></data>
-  <data name="CustomArt_Invalid" xml:space="preserve"><value>未能导入，原有素材已保留。请选择可在本机播放的文件（最大 64 MB）、内嵌图片的 Lottie 动画或包含 config.json 的欢律弹窗包。</value></data>
-  <data name="CustomArt_Failed" xml:space="preserve"><value>无法处理素材，请检查文件是否可用、磁盘空间和文件夹权限。</value></data>
-  <data name="Settings_Artwork.Text" xml:space="preserve"><value>在线设备素材</value></data>
+  <data name="CustomArt_Import" xml:space="preserve"><value>选择…</value></data>
+  <data name="CustomArt_Reset" xml:space="preserve"><value>恢复默认</value></data>
+  <data name="CustomArt_Inherited" xml:space="preserve"><value>跟随上面的选择</value></data>
+  <data name="CustomArt_Local" xml:space="preserve"><value>正在使用 · {0}</value></data>
+  <data name="CustomArt_Online" xml:space="preserve"><value>默认 · 来自 EncoAPI</value></data>
+  <data name="CustomArt_Pack" xml:space="preserve"><value>本地文件</value></data>
+  <data name="CustomArt_FollowDefault" xml:space="preserve"><value>跟随默认外观</value></data>
+  <data name="CustomArt_Default" xml:space="preserve"><value>默认外观</value></data>
+  <data name="CustomArt_ResetTitle" xml:space="preserve"><value>恢复这副耳机的默认外观？</value></data>
+  <data name="CustomArt_ResetMessage" xml:space="preserve"><value>将移除 {0} 的自定义弹窗、图片和动画。你的原始文件不会被删除。</value></data>
+  <data name="CustomArt_Imported" xml:space="preserve"><value>已应用到这副耳机。</value></data>
+  <data name="CustomArt_Restored" xml:space="preserve"><value>已恢复默认外观。</value></data>
+  <data name="CustomArt_Invalid" xml:space="preserve"><value>文件无法打开，原来的设置已保留。请试试 JPG、PNG、GIF 或能在本机播放的 MP4。</value></data>
+  <data name="CustomArt_Failed" xml:space="preserve"><value>无法打开或保存文件。请检查文件是否还在、磁盘空间是否充足。</value></data>
+  <data name="CustomArt_TooLarge" xml:space="preserve"><value>文件超过 64 MB，请换一张小一点的图片，或先把视频剪短。</value></data>
+  <data name="CustomArt_PickMedia" xml:space="preserve"><value>选图片或视频</value></data>
+  <data name="CustomArt_Adjust" xml:space="preserve"><value>重新调整</value></data>
+  <data name="CustomArt_NightHint.Text" xml:space="preserve"><value>不用为深色模式重复选择。想在夜间换个样子，再单独设置。</value></data>
+  <data name="CustomArt_PackHint.Text" xml:space="preserve"><value>已有欢律弹窗包？在「连接弹窗」里选择 ZIP 或解压后的 config.json。弹窗和首页动画也可以选择 Lottie JSON。</value></data>
+  <data name="CustomArt_Apply" xml:space="preserve"><value>应用</value></data>
+  <data name="CustomArt_Reselect" xml:space="preserve"><value>重新选择</value></data>
+  <data name="CustomArt_Framing.Text" xml:space="preserve"><value>调整画面</value></data>
+  <data name="CustomArt_Fill.Content" xml:space="preserve"><value>铺满</value></data>
+  <data name="CustomArt_Fit.Content" xml:space="preserve"><value>显示全图</value></data>
+  <data name="CustomArt_Zoom.Text" xml:space="preserve"><value>缩放</value></data>
+  <data name="CustomArt_Rotate.Text" xml:space="preserve"><value>旋转</value></data>
+  <data name="CustomArt_Recenter.Text" xml:space="preserve"><value>重置</value></data>
+  <data name="CustomArt_Details.Text" xml:space="preserve"><value>弹窗上显示</value></data>
+  <data name="CustomArt_ShowTitle.Content" xml:space="preserve"><value>耳机名称</value></data>
+  <data name="CustomArt_ShowBattery.Content" xml:space="preserve"><value>电量</value></data>
+  <data name="CustomArt_Drag" xml:space="preserve"><value>拖动画面调整位置，滚动鼠标滚轮缩放。想保留四周？选「显示全图」。</value></data>
+  <data name="CustomArt_Whole" xml:space="preserve"><value>已保留完整画面。想裁掉边缘？选择「铺满」后拖动调整。</value></data>
+  <data name="CustomArt_KeepMotion" xml:space="preserve"><value>动画会按原比例完整播放。</value></data>
+  <data name="CustomArt_HomeHint" xml:space="preserve"><value>替换首页中间的耳机大图，动图和视频也可以。</value></data>
+  <data name="CustomArt_PopupHint" xml:space="preserve"><value>连接耳机时显示。可选照片、GIF 动图或短视频，视频静音播放。</value></data>
+  <data name="CustomArt_ThisDevice.Content" xml:space="preserve"><value>当前耳机</value></data>
+  <data name="CustomArt_Shared.Content" xml:space="preserve"><value>通用弹窗</value></data>
+  <data name="CustomArt_Scope" xml:space="preserve"><value>应用范围</value></data>
+  <data name="CustomArt_SharedHint" xml:space="preserve"><value>没有专属弹窗的耳机连接时会显示这个弹窗。EncoAPI 动画和单独设置的弹窗优先。</value></data>
+  <data name="CustomArt_UsingShared" xml:space="preserve"><value>正在使用通用弹窗</value></data>
+  <data name="CustomArt_SharedSaved" xml:space="preserve"><value>已设置通用弹窗。没有专属弹窗的耳机连接时会自动使用。</value></data>
+  <data name="CustomArt_SharedEmpty" xml:space="preserve"><value>还没设置通用弹窗</value></data>
+  <data name="CustomArt_ShowIcon.Content" xml:space="preserve"><value>耳机图标</value></data>
+  <data name="CustomArt_Example" xml:space="preserve"><value>我的耳机</value></data>
+  <data name="Settings_Artwork.Text" xml:space="preserve"><value>在线耳机图片与动画</value></data>
   <data name="Settings_ArtworkOpenFolder.Content" xml:space="preserve"><value>打开缓存文件夹</value></data>
   <data name="Settings_ArtworkRedownload.Content" xml:space="preserve"><value>重新拉取</value></data>
   <data name="Settings_ArtworkUpdated.Header" xml:space="preserve"><value>上次更新</value></data>
@@ -499,7 +582,7 @@
   <data name="Settings_ArtworkSource.Header" xml:space="preserve"><value>来源</value></data>
   <data name="Settings_ArtworkSource.Description" xml:space="preserve"><value>独立社区服务。</value></data>
   <data name="Artwork_Device" xml:space="preserve"><value>{0} · 产品 ID {1} · 颜色 {2}</value></data>
-  <data name="Artwork_NoDevice" xml:space="preserve"><value>当前没有可下载的设备素材</value></data>
+  <data name="Artwork_NoDevice" xml:space="preserve"><value>暂无可下载的图片或动画。仍可在「耳机外观」里选择自己的文件。</value></data>
   <data name="Artwork_Checking" xml:space="preserve"><value>正在检查素材…</value></data>
   <data name="Artwork_Downloading" xml:space="preserve"><value>正在下载素材包 {0}/{1}…</value></data>
   <data name="Artwork_DownloadingBytes" xml:space="preserve"><value>正在下载素材包 {0}/{1}（{2} / {3}）</value></data>
@@ -511,7 +594,7 @@
   <data name="Artwork_KeepingCache" xml:space="preserve"><value>继续使用已有的素材。</value></data>
   <data name="Artwork_Error_Offline" xml:space="preserve"><value>无法连接到素材服务器，请检查网络后重试。</value></data>
   <data name="Artwork_Error_Server" xml:space="preserve"><value>素材服务器暂时不可用，请稍后重试。</value></data>
-  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>当前型号或配色暂无在线素材，可在上方导入自定义素材。</value></data>
+  <data name="Artwork_Error_NotAvailable" xml:space="preserve"><value>这款耳机在 EncoAPI 上暂无图片或动画，仍可使用自己的照片、动图或视频。</value></data>
   <data name="Artwork_Error_InvalidData" xml:space="preserve"><value>下载的素材未通过完整性校验，已丢弃。请稍后重试。</value></data>
   <data name="Artwork_Error_Storage" xml:space="preserve"><value>无法写入素材缓存，请检查磁盘空间和权限。</value></data>
   <data name="Artwork_Error_Other" xml:space="preserve"><value>下载素材失败，请稍后重试。</value></data>
