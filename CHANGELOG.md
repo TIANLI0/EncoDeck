@@ -4,6 +4,40 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.20.0] - 2026-12-26 · 自定义耳机外观与颈椎健康 / Custom artwork and neck health
+
+### 新增
+
+- 在「设置 → 耳机外观」选择照片、GIF、WebP、短视频或欢律弹窗包，预览后即可应用。通用弹窗适用于没有专属弹窗的耳机，未连接时也能设置（[#32](https://github.com/TIANLI0/EncoDeck/issues/32)）。
+- 在「实验室」开启「颈椎健康」后，侧边栏会显示「健康」。支持的耳机会自动同步最近 7 天的姿态记录，可按日、按小时查看佩戴和低头时长。已校准的耳机可直接使用。记录在本机加密保存，关闭实验功能后清除。
+- 支持独立防风噪的固件会在「主页 → 噪声控制」显示开关，关闭后保留原降噪模式。
+- 新增对漫步者・花再 Free Pro、弱水时砂 ROSE Ceramics MK2 和 QCY Crossky C50S 的支持。赞助页面新增 PayPal 和银行卡支付。
+
+### 改进
+
+- 弹窗画面会自动适配，可拖动、缩放、旋转或显示全图，也能单独设置首页图片、动画和深色模式。默认弹窗由 EncoAPI 提供。
+
+### 修复
+
+- 修复部分透明 WebP 动画出现黑底的问题，包括 OPPO Enco Free4 丹拿版的连接弹窗（[#35](https://github.com/TIANLI0/EncoDeck/issues/35)）。
+
+---
+
+### Added
+
+- Choose a photo, GIF, WebP, video or HeyMelody pack in Settings and preview it before applying. A shared popup covers earbuds without their own popup ([#32](https://github.com/TIANLI0/EncoDeck/issues/32)).
+- Enable Neck health in Labs for automatic syncing and a Health tab. View up to seven days of wear and head-down time by day or hour. Existing earbud calibration is recognized. Local records are encrypted and cleared when you turn the feature off.
+- On supported firmware, switch wind noise reduction off without changing the noise control mode.
+- Added support for EDIFIER Free Pro, ROSE Ceramics MK2 and QCY Crossky C50S, plus PayPal and card sponsorships.
+
+### Improved
+
+- Reposition, zoom, rotate or fit the full image. Customize Home artwork, animations and dark mode separately. Default popups come from EncoAPI.
+
+### Fixed
+
+- Fixed black backgrounds in transparent WebP animations, including the OPPO Enco Free4 Dynaudio popup ([#35](https://github.com/TIANLI0/EncoDeck/issues/35)).
+
 ## [1.20.0-beta.1] - 2026-12-23 · 自定义弹窗与三款新耳机 / Custom popups and three new headsets
 
 ### 新增
