@@ -36,7 +36,6 @@ public static partial class EdifierProfiles
         new EdifierProfile("edifier-547", "EDIFIER Atom Evo", "atomevo", false, isTws: true, hasSpp: true, gattService: "48093503-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-578", "EDIFIER Lolli5 ANC", "lolli5anc", false, isTws: true, hasSpp: true, gattService: "48093203-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-586", "EDIFIER LolliClip SE", "lolliclipse", false, isTws: true, hasSpp: true, gattService: "48096603-1a48-11e9-ab14-d663bd873d93"),
-        new EdifierProfile("edifier-605", "EDIFIER Atom Max 2.0", "atommax20", false, isTws: true, hasSpp: true, gattService: "48098903-1a48-11e9-ab14-d663bd873d93"),
         .. CreateCommunityTwsProfiles(),
     ];
 

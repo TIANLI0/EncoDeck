@@ -259,7 +259,7 @@ public sealed class Scene3DTests
     [Fact]
     public async Task RendererDrawsTheModelOnATransparentBackground()
     {
-        var assets = await SceneAssets.LoadAsync(Vfxms(Config, Glb(), Ktx()));
+        var assets = await SceneAssets.LoadAsync(Vfxms(Config, Glb(), Ktx()), TestContext.Current.CancellationToken);
         using var renderer = SceneRenderer.Create(software: true);
         renderer.Load(assets);
         var camera = OrbitCamera.ForView(0, 0);

@@ -704,7 +704,7 @@ public sealed partial class DeviceViewModel : ObservableObject
         // A long list (REDMI Buds 8 Pro: 20 ANC steps) shows each level by its number.
         void AddLevels(ObservableCollection<NoiseLevelViewModel> target, NoiseControlMode mode)
         {
-            var options = profile.NoiseControlOptions.Where(o => o.Mode == mode && o.LevelId is not null && IsAllowed(o.Support)).ToList();
+            var options = profile.NoiseControlOptions.Where(o => o.Mode == mode && o.LevelId is not null && IsNoiseAllowed(o.Support)).ToList();
             bool numbered = options.Count > NoiseLevelViewModel.ManyLevels;
             for (int i = 0; i < options.Count; i++)
                 target.Add(new NoiseLevelViewModel(options[i].LevelId!, Text(options[i].ResourceKey, options[i].DisplayName), numbered ? (i + 1).ToString(CultureInfo.CurrentCulture) : null));
@@ -754,7 +754,9 @@ public sealed partial class DeviceViewModel : ObservableObject
             }
         }
 
-        bool Has(NoiseControlMode mode) => profile.NoiseControlOptions.Any(o => o.Mode == mode && IsAllowed(o.Support));
+        bool IsNoiseAllowed(CapabilitySupport support) => IsAllowed(support)
+            || (support == CapabilitySupport.Experimental && AllowExperimentalNoise(profile));
+        bool Has(NoiseControlMode mode) => profile.NoiseControlOptions.Any(o => o.Mode == mode && IsNoiseAllowed(o.Support));
         HasOffMode = Has(NoiseControlMode.Off);
         HasAncMode = Has(NoiseControlMode.NoiseCancellation);
         HasTransparencyMode = Has(NoiseControlMode.Transparency);
@@ -773,9 +775,12 @@ public sealed partial class DeviceViewModel : ObservableObject
         Toggles.Add(new DeviceToggleViewModel(toggle, Loc.Get($"Toggle_{toggle}"), Loc.Get(descriptionKey ?? $"Toggle_{toggle}_Description")));
     }
 
+    private bool AllowExperimentalNoise(IDeviceProfile profile) =>
+        profile is EncoDeck.Protocol.Brands.Edifier.EdifierProfile && _settings.Current.EnableExperimentalFeatures;
+
     private void ApplyNoise(DeviceState state, IDeviceProfile? profile)
     {
-        IsNoiseAvailable = IsReady && profile is not null && profile.Capabilities.IsAvailable(DeviceCapability.NoiseCancellation, allowExperimental: false);
+        IsNoiseAvailable = IsReady && profile is not null && profile.Capabilities.IsAvailable(DeviceCapability.NoiseCancellation, AllowExperimentalNoise(profile));
         IsNoisePending = state.IsPending("noise-control");
         var noise = state.NoiseControl?.Value;
         IsOffSelected = noise?.Mode == NoiseControlMode.Off;

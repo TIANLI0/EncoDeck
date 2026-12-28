@@ -31,6 +31,82 @@ public sealed class EdifierSettingsTests
 
     private const string FreePro = "漫步者•花再 Free Pro";
 
+    // #37: synthetic responses exercise the existing wire layouts, not a capture from product 605.
+    [Theory]
+    [InlineData("EDIFIER AtomMax2.0")]
+    [InlineData("Atom Max 2.0")]
+    [InlineData("漫步者 Atom Max 2.0")]
+    public void AtomMax2_IsAnOverEarModelWithBothTransports(string name)
+    {
+        var profile = Match(name);
+        Assert.Equal("edifier-605", profile.ModelId);
+        Assert.Equal(DeviceForm.Headphones, profile.Form);
+        Assert.Equal([EdifierConstants.SppServiceId, new Guid("48098903-1a48-11e9-ab14-d663bd873d93")], profile.ControlServiceUuids);
+        Assert.Empty(profile.NoiseControlOptions);
+        Assert.Empty(profile.Toggles);
+        Assert.NotEqual(profile.ModelId, Match("EDIFIER Atom Max").ModelId);
+        Assert.NotEqual(profile.ModelId, Match("EDIFIER Atom Max 2.0 Pro").ModelId);
+    }
+
+    [Theory]
+    [InlineData(true, true, "1B 06", "1B 01")]
+    [InlineData(true, false, "10 05", "10 01")]
+    [InlineData(true, true, "17 03", "17 01")]
+    [InlineData(false, false, "01 06", "02")]
+    public async Task AtomMax2_UsesSingleBatteryAndOnlyTheReportedNoiseLayout(bool v2, bool xor, string off, string on)
+    {
+        var device = new FakeEdifier(Hex(off), v2, xor) { Battery = [72, 1] };
+        await RunAsync("EDIFIER AtomMax2.0", device, true, async (controller, store) =>
+        {
+            Assert.Equal(new byte[] { 0xD0, 0xCC, 0x08 }, device.Requests.Select(r => r.Command));
+            Assert.All(device.Written, frame => Assert.NotEqual(EdifierConstants.QueryTwsState, frame[2]));
+            Assert.Equal(72, store.Current.Battery.Left?.Value.Level);
+            Assert.Null(store.Current.Battery.Left?.Value.IsCharging);
+            Assert.Null(store.Current.Battery.Right);
+            Assert.Null(store.Current.Battery.Case);
+            Assert.Equal(NoiseControlMode.Off, store.Current.NoiseControl?.Value.Mode);
+            var profile = Assert.IsType<EdifierProfile>(store.Current.Profile);
+            Assert.Equal(CapabilitySupport.Experimental, profile.Capabilities.Get(DeviceCapability.NoiseCancellation).Support);
+            Assert.All(profile.NoiseControlOptions, option => Assert.Equal(CapabilitySupport.Experimental, option.Support));
+            Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.NoiseCancellation), Ct)).IsSuccess);
+            Assert.Equal(Hex(on), device.Last(0xC1));
+            Assert.True((await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct)).IsSuccess);
+            Assert.Equal(new byte[] { 0xC1, 0xCC, 0x09, 0x08 }, device.Requests.Skip(3).Select(r => r.Command));
+        });
+    }
+
+    [Theory]
+    [InlineData("1B 06", false)]
+    [InlineData("1B 07", true)]
+    [InlineData("10", true)]
+    [InlineData("1B 05 0A", true)]
+    [InlineData("01 06", true)]
+    [InlineData("44 01", true)]
+    public async Task AtomMax2_RequiresRecognizedRepliesAndExperimentalOptIn(string noise, bool experimental)
+    {
+        var device = new FakeEdifier(Hex(noise), true) { Scene = [1, 6] };
+        await RunAsync("Atom Max 2.0", device, experimental, async (controller, store) =>
+        {
+            Assert.NotNull(store.Current.Battery.Left);
+            if (experimental) Assert.Empty(store.Current.Profile!.NoiseControlOptions);
+            Assert.Equal(CommandStatus.Unsupported, (await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency), Ct)).Status);
+            Assert.Equal(CommandStatus.Unsupported, (await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct)).Status);
+            Assert.Equal(3, device.Requests.Count);
+        });
+    }
+
+    [Fact]
+    public async Task AtomMax2_EchoWithoutAChangedReadBackIsRejected()
+    {
+        var device = new FakeEdifier(Hex("1B 06"), true, true) { IgnoreWrites = true };
+        await RunAsync("Atom Max 2.0", device, true, async (controller, store) =>
+        {
+            Assert.Equal(CommandStatus.Rejected, (await controller.SetNoiseControlAsync(new(NoiseControlMode.NoiseCancellation), Ct)).Status);
+            Assert.Equal(NoiseControlMode.Off, store.Current.NoiseControl?.Value.Mode);
+            Assert.Equal(CommandStatus.Rejected, (await controller.SetToggleAsync(DeviceToggle.GamingMode, true, Ct)).Status);
+        });
+    }
+
     // ---- captured frames ------------------------------------------------------------------------
 
     [Theory]

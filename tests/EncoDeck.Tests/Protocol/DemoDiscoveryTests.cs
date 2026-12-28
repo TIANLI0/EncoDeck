@@ -42,6 +42,16 @@ public sealed class DemoDiscoveryTests
     }
 
     [Fact]
+    public void AtomMax2DemoKeepsSimulatedControlsExperimental()
+    {
+        var profile = After("EDIFIER Atom Max 2.0");
+        Assert.Equal(DeviceForm.Headphones, profile.Form);
+        Assert.Equal(CapabilitySupport.Experimental, Support(profile, DeviceCapability.NoiseCancellation));
+        Assert.Equal(CapabilitySupport.Experimental, Support(profile, DeviceCapability.GamingMode));
+        Assert.Contains(DeviceToggle.GamingMode, ((IControllableProfile)profile).Toggles);
+    }
+
+    [Fact]
     public void HuaweiConfirmsSpatialAudio()
     {
         Assert.Equal(CapabilitySupport.Supported, Support(After("HUAWEI FreeClip 2"), DeviceCapability.SpatialAudio));

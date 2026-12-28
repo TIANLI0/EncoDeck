@@ -25,7 +25,7 @@ jobs:
       version: ${{ steps.pick.outputs.version }}
       release: ${{ steps.pick.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - id: pick
         shell: pwsh
@@ -53,9 +53,9 @@ jobs:
   build-test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -78,7 +78,7 @@ jobs:
 
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults
@@ -92,9 +92,9 @@ jobs:
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.release == 'true' && needs.version.outputs.version || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
@@ -159,7 +159,7 @@ jobs:
         if: always() && env.RELEASE_VERSION != ''
         uses: TIANLI0/codesign/logout@v1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: EncoDeck-win-x64
           path: |
@@ -180,7 +180,7 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Components (LHDC, A2DP Bridge) have their own releases (components.yml). An app must not ship a pin
       # that cannot be downloaded: check every pinned package is published with exactly its size and digest.
@@ -203,13 +203,13 @@ jobs:
           $title = [regex]::Match($section.Groups[1].Value, '\u00B7\s*(.+?)\s*$').Groups[1].Value
           "name=EncoDeck $env:VERSION$(if ($title) { " · $title" })" >> $env:GITHUB_OUTPUT
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: EncoDeck-win-x64
           path: dist
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ env.VERSION }}
           target_commitish: ${{ github.sha }}
@@ -246,10 +246,10 @@ jobs:
       STORE_TENANT_ID: ${{ secrets.STORE_TENANT_ID }}
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.STORE_TENANT_ID != ''
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         if: env.STORE_TENANT_ID != ''
         with:
           global-json-file: global.json
@@ -283,7 +283,7 @@ jobs:
           ./build/submit-store.ps1 -Package (Get-ChildItem artifacts/store/*.msixupload | Select-Object -First 1).FullName -ReleaseNotes $notes `
             -ReleaseNotesUrl "https://github.com/TIANLI0/EncoDeck/releases/tag/v$version" -ReplacePending
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.STORE_TENANT_ID != ''
         with:
           name: EncoDeck-msixupload

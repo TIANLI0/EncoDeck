@@ -283,8 +283,16 @@ internal static class UiSnapshot
             await File.WriteAllLinesAsync(Path.Combine(outDir, "tw4-controls.txt"), diagnostics);
             host.Store.Reset(sample);
         }
+        if (sample.Profile?.ModelId == "edifier-605")
+        {
+            host.Settings.Update(s => s with { EnableExperimentalFeatures = true });
+            main.Navigate("Home");
+            await Task.Delay(900);
+            await CaptureAsync(main, Path.Combine(outDir, "Home-AtomMax2-Experimental.png"));
+            host.Settings.Update(s => s with { EnableExperimentalFeatures = false });
+        }
         // The regular demo assumes that feature 24 was confirmed. Also exercise a Pro 3
-        // with no mode report, where only the Windows shortcut and a retry are appropriate.
+        // with no mode report, where Windows sound and a retry are appropriate.
         if (sample.Profile is EncoDeck.Protocol.Brands.Huawei.HuaweiDeviceProfile { IsFreeBudsPro3: true } pro3
             && sample.Device is { } buds)
         {

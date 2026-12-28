@@ -69,6 +69,8 @@ public sealed class EdifierDeviceController : BrandControllerBase
         : base(channel, context)
     {
         _profile = profile ?? new EdifierProfile("edifier", "EDIFIER headphones", "edifier", isGeneric: true);
+        if (Spec.DetectNoiseLayout)
+            _profile = _profile.WithSpec(Spec with { Anc = EdifierAnc.Probe });
         _version2 = Spec.Framing is not (EdifierFraming.V1 or EdifierFraming.FreeProV1);
         _xor = Spec.Framing == EdifierFraming.V2Xor;
         _xorKnown = Spec.Framing != EdifierFraming.Negotiate;
@@ -102,13 +104,13 @@ public sealed class EdifierDeviceController : BrandControllerBase
     private bool CanQueryNoise => Spec.Anc switch
     {
         EdifierAnc.None => false,
-        EdifierAnc.Probe => !_version2,
+        EdifierAnc.Probe => !_version2 || Spec.DetectNoiseLayout,
         _ => true,
     };
 
     protected override async Task<bool> StartSessionAsync(CancellationToken cancellationToken)
     {
-        Store.TryUpdate(DeviceId, s => s with { Profile = CurrentProfile, NoiseControl = IsTws ? null : s.NoiseControl });
+        Store.TryUpdate(DeviceId, s => s with { Profile = CurrentProfile, NoiseControl = IsTws || Spec.DetectNoiseLayout ? null : s.NoiseControl });
         if (Spec.Framing == EdifierFraming.FreeProV1)
         {
             // The observed BB 16 D8 reply contains 21 opaque bytes. Do not log or reuse its contents.
@@ -128,6 +130,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
             }
             battery = await RefreshBatteryAsync(cancellationToken).ConfigureAwait(false);
         }
+        if (Spec.DetectNoiseLayout && !battery) return false;
         bool noise = CanQueryNoise && await RefreshNoiseAsync(cancellationToken).ConfigureAwait(false) is not null;
         if (!battery && !noise && Spec.Framing == EdifierFraming.V1)
         {
@@ -258,7 +261,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
         lock (_gate)
         {
             if (!_version2) return frame;
-            if (!_xorKnown && frame.Command == EdifierConstants.QueryTwsState && frame.Payload is [var peer, ..])
+            if (!_xorKnown && Spec.StateBattery && frame.Command == EdifierConstants.QueryTwsState && frame.Payload is [var peer, ..])
             {
                 if (peer is 1 or 2 or 3)
                 {
@@ -271,7 +274,8 @@ public sealed class EdifierDeviceController : BrandControllerBase
             }
             // A headset's battery answer decides the same way: a percentage never has the top bit
             // set in plaintext and always has it once XORed with 0xA5.
-            if (!_xorKnown && !Spec.StateBattery && frame.Command == EdifierConstants.QueryBattery && frame.Payload is [var percent, ..])
+            if (!_xorKnown && !Spec.StateBattery && frame.Command == EdifierConstants.QueryBattery && frame.Payload is [var percent, ..]
+                && (!Spec.DetectNoiseLayout || frame.Payload.Length is 1 or 2))
             {
                 if (percent <= 100)
                 {
@@ -301,6 +305,8 @@ public sealed class EdifierDeviceController : BrandControllerBase
     public override async Task<CommandResult> SetNoiseControlAsync(NoiseControlState target, CancellationToken cancellationToken)
     {
         var profile = CurrentProfile;
+        if (Spec.Experimental.HasFlag(EdifierFeatures.Noise) && !profile.Offers(EdifierFeatures.Noise))
+            return NotSupported("Experimental noise control is disabled or has not been confirmed.");
         if (profile.NoiseControlOptions.Count == 0) return NotSupported("Noise control has not been confirmed by this device.");
         int ambientLevel;
         lock (_gate) ambientLevel = _ambientLevel;
@@ -545,6 +551,20 @@ public sealed class EdifierDeviceController : BrandControllerBase
     {
         var now = Now;
         var p = frame.Payload;
+        if (Spec.DetectNoiseLayout && frame.Command == EdifierConstants.QueryBattery && p is not ([<= 100] or [<= 100, 0 or 1]))
+            return false;
+        if (Spec.DetectNoiseLayout && frame.Command == EdifierConstants.QueryNoiseMode)
+        {
+            // A notification must never select a write layout. Once selected, reject other slots
+            // (including a late reply for another framing) for the rest of this connection.
+            if (EdifierSettings.HeadphoneNoiseLayout(_version2, p) is not { } layout) return false;
+            if (Spec.Anc == EdifierAnc.Probe)
+            {
+                if (source != StateSource.QueryResponse) return false;
+                lock (_gate) _profile = _profile.WithSpec(Spec with { Anc = layout });
+            }
+            else if (Spec.Anc != layout) return false;
+        }
         if (Spec.Framing == EdifierFraming.FreeProV1)
         {
             // Only accept Free Pro's recorded state layouts. Do not infer an off mode or ambient levels.
@@ -560,7 +580,11 @@ public sealed class EdifierDeviceController : BrandControllerBase
             case EdifierConstants.QueryBattery when !Spec.StateBattery && p is [var percent, ..] && percent <= 100:
                 // Over-ear/neckband: one reading for the whole headset, shown in the Left slot.
                 var reading = Observed.From(new BatteryReading(percent, null), now, source);
-                Store.TryUpdate(DeviceId, s => s with { Battery = s.Battery with { Left = reading }, LastUpdateSource = source });
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Battery = Spec.DetectNoiseLayout ? new BatteryStatus(reading, null, null) : s.Battery with { Left = reading },
+                    LastUpdateSource = source,
+                });
                 return true;
             case EdifierConstants.QueryNoiseMode when CanQueryNoise && (Spec.Anc != EdifierAnc.Probe || p.Length is 1 or 2):
                 bool ambient = Spec.Features.HasFlag(EdifierFeatures.AmbientLevel) && p.Length >= 2 && EdifierSettings.AmbientLevel(p[1]) is not null;

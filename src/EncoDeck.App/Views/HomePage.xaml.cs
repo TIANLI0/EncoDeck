@@ -2,6 +2,7 @@
 using EncoDeck.App.Controls;
 using EncoDeck.App.Services;
 using EncoDeck.App.ViewModels;
+using EncoDeck.Bluetooth.LeAudio;
 using EncoDeck.Core.Capabilities;
 using EncoDeck.Core.Commands;
 using EncoDeck.Core.State;
@@ -78,7 +79,12 @@ public sealed partial class HomePage : Page
             // read yet, so the layout is the same right after a restart as once connected.
             bool spatial = f.SpatialOptions.IsAvailable || f.OfferWindowsSpatialSound;
             SpatialRow.Visibility = spatial ? Visibility.Visible : Visibility.Collapsed;
-            SpatialValue.Text = f.OfferWindowsSpatialSound ? "Windows" : f.State.Spatial is null ? string.Empty : f.SpatialMode switch
+            SpatialValue.Text = f.OfferWindowsSpatialSound ? f.WindowsMode switch
+            {
+                WindowsSpatialMode.Sonic => "Windows Sonic",
+                WindowsSpatialMode.Off => Loc.Get("Spatial_Off"),
+                _ => Loc.Get("Sound_WindowsSpatialSystem"),
+            } : f.State.Spatial is null ? string.Empty : f.SpatialMode switch
             {
                 SpatialAudioMode.Fixed => Loc.Get("Spatial_Fixed"),
                 SpatialAudioMode.HeadTracking => Loc.Get("Spatial_HeadTracking"),

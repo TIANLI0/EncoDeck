@@ -20,7 +20,6 @@ public sealed class EdifierTwsTests
 
     [Theory]
     [InlineData("EDIFIER Atom Max", "edifier-387")]
-    [InlineData("Atom Max 2.0", "edifier-605")]
     [InlineData("漫步者 Atom ANC", "edifier-546")]
     [InlineData("ATOM_BUDS", "edifier-264")]
     [InlineData("ATOMBUDS at03", "edifier-250")]
@@ -54,7 +53,7 @@ public sealed class EdifierTwsTests
         // Catalog models carry their numeric product id; community-recorded models are tested separately.
         var profiles = EdifierProfiles.CreateBuiltIn().OfType<EdifierProfile>()
             .Where(p => p.IsTws && p.ModelId["edifier-".Length..].All(char.IsDigit)).ToArray();
-        Assert.Equal(28, profiles.Length);
+        Assert.Equal(27, profiles.Length);
         foreach (var profile in profiles)
         {
             Assert.Equal(profile.ModelId, new DeviceProfileRegistry(profiles).Match(Device(profile.DisplayName))?.ModelId);

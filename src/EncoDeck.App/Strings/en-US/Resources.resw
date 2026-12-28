@@ -267,7 +267,12 @@
   <data name="Settings_ModelRotation.Description" xml:space="preserve"><value>Turn off automatic rotation to drag pre-rendered models and view them from different angles.</value></data>
   <data name="Settings_ModelRotationOn.Content" xml:space="preserve"><value>On</value></data>
   <data name="Settings_ModelRotationOff.Content" xml:space="preserve"><value>Off</value></data>
-  <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>The earbuds have not reported independent spatial audio. In Windows sound settings, select your headphones and choose Windows Sonic for Headphones under Spatial sound.</value></data>
+  <data name="Sound_WindowsSpatialNote.Text" xml:space="preserve"><value>Windows Sonic provides spatial sound on this PC. FreeBuds Pro 3 head tracking requires a compatible Huawei phone or tablet.</value></data>
+  <data name="Sound_SonicFailed" xml:space="preserve"><value>Windows did not confirm the change. Check spatial sound for these headphones in Sound settings.</value></data>
+  <data name="Sound_SonicOther" xml:space="preserve"><value>Another spatial sound format is selected. You can change it in Windows Sound settings.</value></data>
+  <data name="Sound_SonicInactive" xml:space="preserve"><value>Windows Sonic is selected but is currently inactive on this output.</value></data>
+  <data name="Sound_SonicUnavailable" xml:space="preserve"><value>Spatial sound is unavailable for this output. Check the stereo connection or open Windows Sound settings.</value></data>
+  <data name="Sound_WindowsSpatialSystem" xml:space="preserve"><value>System sound</value></data>
   <data name="Sound_OpenWindowsSpatial.Content" xml:space="preserve"><value>Open Windows sound settings</value></data>
   <data name="Sound_RetrySpatial.Content" xml:space="preserve"><value>Check earbuds again</value></data>
   <data name="Settings_Theme_System.Content" xml:space="preserve"><value>Use system setting</value></data>

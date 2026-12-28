@@ -13,12 +13,14 @@ only to describe compatibility.
 | Component | Version | License | Source |
 |---|---|---|---|
 | .NET runtime (self-contained) | 10.0.x | MIT | https://github.com/dotnet/runtime |
-| Microsoft.Extensions.DependencyInjection / Logging | 10.0.13 | MIT | https://github.com/dotnet/runtime |
-| Microsoft Windows App SDK (WinUI 3, runtime, WebView2 loader) | 2.5.1 | Microsoft Software License Terms – Microsoft Windows App SDK (redistributable); WebView2 loader: BSD-style Microsoft license | https://github.com/microsoft/WindowsAppSDK |
+| Microsoft.Extensions.DependencyInjection / Logging | 10.0.16 | MIT | https://github.com/dotnet/runtime |
+| Microsoft Windows App SDK (WinUI 3, runtime, WebView2 loader) | 2.7.2 | Microsoft Software License Terms – Microsoft Windows App SDK (redistributable), WebView2 loader under a BSD-style Microsoft license | https://github.com/microsoft/WindowsAppSDK |
 | H.NotifyIcon, H.NotifyIcon.WinUI, H.GeneratedIcons.System.Drawing | 2.4.1 | MIT, Copyright (c) Konstantin S. (HavenDV) | https://github.com/HavenDV/H.NotifyIcon |
 | System.Drawing.Common | 10.0.0 | MIT | https://github.com/dotnet/winforms |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT, Copyright (c) .NET Foundation and Contributors | https://github.com/CommunityToolkit/dotnet |
-| Vortice.Direct3D11, Vortice.DXGI, Vortice.D3DCompiler, Vortice.MediaFoundation, Vortice.DirectX, Vortice.Mathematics | 3.8.3 | MIT, Copyright (c) Amer Koleci and Contributors | https://github.com/amerkoleci/Vortice.Windows |
+| Vortice.Direct3D11, Vortice.DXGI, Vortice.D3DCompiler, Vortice.MediaFoundation, Vortice.DirectX | 3.9.0 | MIT, Copyright (c) Amer Koleci and Contributors | https://github.com/amerkoleci/Vortice.Windows |
+| Vortice.Mathematics | 2.1.0 | MIT, Copyright (c) Amer Koleci and Contributors | https://github.com/amerkoleci/Vortice.Mathematics |
+| SharpGen.Runtime, SharpGen.Runtime.COM | 2.4.2-beta | MIT, Copyright (c) 2010-2017 Alexandre Mutel, 2017-2023 Jeremy Koritzinsky, 2023-2024 Amer Koleci | https://github.com/SharpGenTools/SharpGenTools |
 | Fluent UI System Icons (`Assets/Fonts/FluentSystemIcons-Resizable.ttf`, its em cropped to the 16 px design area with Segoe-style metrics by `build/prepare-fluent-icons.py`, outlines unchanged; its `.json` name map unmodified) | main @ 9bfae3d782fd (2026-11-03) | MIT, Copyright (c) 2020 Microsoft Corporation | https://github.com/microsoft/fluentui-system-icons |
 
 The full license texts are included in the respective NuGet packages and source repositories.
@@ -31,7 +33,7 @@ add such a permission; until the maintainer decides, the repository keeps the pl
 
 ## 2. Build/test-only tools (not distributed)
 
-xunit.v3 (Apache-2.0), xunit.runner.visualstudio (Apache-2.0), Microsoft.NET.Test.Sdk (MIT),
+xunit.v3.mtp-off (Apache-2.0), xunit.runner.visualstudio (Apache-2.0), Microsoft.NET.Test.Sdk (MIT),
 Microsoft.Windows.SDK.BuildTools (Windows SDK license).
 
 ## 3. Code and data ported from GPL and permissively licensed projects

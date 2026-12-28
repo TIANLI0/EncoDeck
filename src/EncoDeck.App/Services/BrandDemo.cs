@@ -167,7 +167,7 @@ internal sealed class BrandDemo
             KeyFunctions = Has(DeviceCapability.TouchCustomization) ? O(DemoKeys(profile, model)) : null,
             NoiseCycle = cycle != 0 ? O(new NoiseCycleState(cycle, cycle)) : null,
             HeadMotionType = toggles.Contains(DeviceToggle.HeadGestures) ? O(0) : null,
-            SourceDevices = dual ? O<IReadOnlyList<SourceDevice>>(
+            SourceDevices = dual ? O<IReadOnlyList<SourceDevice>>((SourceDevice[])
             [
                 new([0x11, 0x22, 0x33, 0x44, 0x55, 0x66], "This PC", 2, true, true, 2),
                 new([0x01, 0x02, 0x03, 0x04, 0x05, 0x06], "Phone", 2, false, false, 1),
@@ -175,7 +175,7 @@ internal sealed class BrandDemo
             ]) : null,
             PreferredDevice = dual ? O(new PreferredDeviceState(null)) : null,
             CustomEqualizers = Has(DeviceCapability.CustomEqualizer) && model?.CustomEqualizer is { } spec
-                ? O<IReadOnlyList<CustomEqualizer>>([DemoCustomEqualizer(spec, 1, false)])
+                ? O<IReadOnlyList<CustomEqualizer>>((CustomEqualizer[])[DemoCustomEqualizer(spec, 1, false)])
                 // EarFun: the curve last sent, here its first preset after "flat".
                 : profile is EarFunProfile earfun ? O<IReadOnlyList<CustomEqualizer>>(new[] { EarFunEqualizer.Curve(earfun.Model, earfun.BandEqualizer.Presets[1].Gains) })
                 : null,
@@ -214,7 +214,7 @@ internal sealed class BrandDemo
             && EncoDeck.Protocol.Brands.Xiaomi.XiaomiGestures.TryParse(Convert.FromHexString("040808010101020303030606050B0B"), out var xiaomi))
             return EncoDeck.Protocol.Brands.Xiaomi.XiaomiGestures.ToKeyFunctions(xiaomi);
         if (profile is MoondropProfile)
-            return [.. from side in new[] { EarSide.Left, EarSide.Right }
+            return (KeyFunction[])[.. from side in new[] { EarSide.Left, EarSide.Right }
                        from pair in new[] { (GestureAction.SingleSqueeze, 1), (GestureAction.DoubleSqueeze, 2), (GestureAction.TripleSqueeze, 3),
                                             (GestureAction.SqueezeAndHold, 6), (GestureAction.LongHold, 0) }
                        select new KeyFunction(side, 0, pair.Item1, pair.Item2)];
@@ -422,7 +422,7 @@ internal sealed class BrandDemo
 
         public Task<CommandResult> SetSpatialAudioAsync(SpatialAudioMode mode, CancellationToken cancellationToken = default) => Apply(s => s with { Spatial = O(mode) });
         public Task<CommandResult> SetGameSoundAsync(int type, CancellationToken cancellationToken = default) =>
-            Apply(s => s with { GameSound = O(new GameSoundState(type, s.GameSound?.Value.SupportedTypes ?? [type])) });
+            Apply(s => s with { GameSound = O(new GameSoundState(type, s.GameSound?.Value.SupportedTypes ?? new[] { type })) });
         public Task<CommandResult> RefreshGameModeAsync(CancellationToken cancellationToken = default) => Ok;
         public Task<CommandResult> SetPromptVolumeAsync(int level, CancellationToken cancellationToken = default) => Apply(s => s with { PromptVolume = O(level) });
         public Task<CommandResult> SetGainAsync(int level, CancellationToken cancellationToken = default) => Apply(s => s with { Gain = O(level) });
@@ -472,7 +472,7 @@ internal sealed class BrandDemo
             var presets = s.CustomEqualizers?.Value ?? [];
             if ((s.Profile as OppoDeviceProfile)?.Definition.CustomEqualizer is not { } spec) return s;
             int id = presets.Select(p => p.Id).DefaultIfEmpty(0).Max() + 1;
-            return s with { CustomEqualizers = O<IReadOnlyList<CustomEqualizer>>([.. presets, DemoCustomEqualizer(spec, id, false)]) };
+            return s with { CustomEqualizers = O<IReadOnlyList<CustomEqualizer>>((CustomEqualizer[])[.. presets, DemoCustomEqualizer(spec, id, false)]) };
         });
         public Task<CommandResult> DeleteCustomEqualizerAsync(int id, CancellationToken cancellationToken = default) => Apply(s => s with
         {

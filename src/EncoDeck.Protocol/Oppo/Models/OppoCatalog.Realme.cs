@@ -49,7 +49,7 @@ internal static partial class OppoCatalog
         [OppoModels.RealmeBudsAir5ProductId] = new(RealmeNoise.LevelsWithSmart, true, false, false),
         [0x062412] = new(RealmeNoise.Plain, true, true, true),               // Buds T300
         [0x063012] = new(RealmeNoise.LevelsWithSmart, true, true, true),     // Buds Air6 Pro
-        [0x063412] = new(RealmeNoise.LevelsWithSmart, true, true, true),     // Buds Air6
+        [OppoModels.RealmeBudsAir6ProductId] = new(RealmeNoise.LevelsWithSmart, true, true, true),
         [0x063812] = new(RealmeNoise.LevelsWithSmart, true, false, false),   // Buds N1 Pro
         [0x063C12] = new(RealmeNoise.Levels, true, true, true),              // Buds T310
         [0x064012] = new(RealmeNoise.Levels, true, false, false),            // Buds N1

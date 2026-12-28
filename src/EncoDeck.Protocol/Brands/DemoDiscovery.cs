@@ -30,6 +30,9 @@ public static class DemoDiscovery
     public static IDeviceProfile AfterSession(IDeviceProfile profile, string deviceName) => profile switch
     {
         EdifierProfile { ModelId: "edifier-182" } freePro => freePro.WithConfirmed(freePro.Spec.Features, offerExperimental: false),
+        // Synthetic 0x1B and Boolean game replies for the opt-in UI, never a model default.
+        EdifierProfile { ModelId: "edifier-605" } atom => atom.WithSpec(atom.Spec with { Anc = EdifierAnc.SlotEvo })
+            .WithConfirmed(EdifierFeatures.Noise | EdifierFeatures.GameMode, offerExperimental: true),
         SennheiserProfile { IsTw4: true } tw4 => tw4.WithLive(new(Noise: true, StatusNoise: true, Wind: true, SmartPause: true, LowLatency: true, Gestures: true)),
         SonyAkgProfile sony => sony.WithNoiseSupport(true).WithWearDetection(sony.Form == DeviceForm.Earbuds)
             .WithEqualizers(sony.Brand == "sony" ? SonyPresets : []),

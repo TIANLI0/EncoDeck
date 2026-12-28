@@ -119,16 +119,15 @@ public sealed partial class OppoDeviceController : IDeviceController
     /// </summary>
     public async Task<bool> InitializeAsync(CancellationToken cancellationToken)
     {
-        // QuickBuds waits for the socket to settle before the first frame. Try that timing on the
-        // Air 5, whose RFCOMM socket can open while the control handshake still goes unanswered (#27).
-        bool air5Classic = !IsLeAudioTransport && _baseModel.ProductIds.Contains(OppoModels.RealmeBudsAir5ProductId);
-        if (air5Classic)
+        // Let these Classic sockets settle before the first frame (#27, #36).
+        bool freshSocket = !IsLeAudioTransport && _baseModel.PreferWinsockRfcomm;
+        if (freshSocket)
             await Task.Delay(TimeSpan.FromMilliseconds(300), _time, cancellationToken).ConfigureAwait(false);
 
         RequestResult? handshake = null;
-        // #27: a silent Air 5 RFCOMM socket can stay open indefinitely. Return the first
+        // A silent RFCOMM socket can stay open indefinitely. Return the first
         // timeout to the supervisor so its bounded retry starts with a fresh socket.
-        int attempts = air5Classic ? 1 : HandshakeAttempts;
+        int attempts = freshSocket ? 1 : HandshakeAttempts;
         for (int attempt = 0; attempt < attempts; attempt++)
         {
             handshake = await _session.RequestAsync(new OppoRequest(OppoCommand.Handshake, []), HandshakeTimeout, cancellationToken).ConfigureAwait(false);

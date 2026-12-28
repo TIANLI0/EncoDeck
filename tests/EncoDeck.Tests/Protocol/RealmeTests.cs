@@ -39,11 +39,18 @@ public class RealmeTests
         Assert.Equal(Convert.FromHexString(expected.Replace(" ", "")), Enumerable.Range(0, address.Size).Select(i => address[i]).ToArray());
     }
 
-    [Fact]
-    public async Task BudsAir5_WaitsBeforeSendingTheFirstHandshake()
+    [Theory]
+    [InlineData("realme Buds Air 5", 0x062012u)]
+    [InlineData("realme Buds Air6", 0x063412u)]
+    [InlineData("Realme Buds Air 6", 0x063412u)]
+    public async Task ClassicWinsockModels_WaitBeforeSendingTheFirstHandshake(string name, uint productId)
     {
         var device = new FakeOppoDevice();
-        var identity = new DeviceIdentity("air5", "realme Buds Air 5", new BluetoothAddress(0x112233445566));
+        var identity = new DeviceIdentity("realme", name, new BluetoothAddress(0x112233445566));
+        var model = Match(name).Definition;
+        Assert.Equal(productId, Assert.Single(model.ProductIds));
+        Assert.True(model.PreferWinsockRfcomm);
+        Assert.Equal(OppoServiceUuids.Secondary, model.ServiceUuids[0]);
         var store = new DeviceStateStore();
         store.Reset(DeviceState.Empty with { Device = identity });
         await using var session = new OppoSession(device.Channel);
@@ -60,10 +67,14 @@ public class RealmeTests
     [InlineData("realme Buds Air 5", false, 1)]
     [InlineData("realme Buds Air 5", true, 3)]
     [InlineData("realme Buds Air 5 Pro", false, 3)]
-    public async Task SilentAir5ClassicConnection_ReturnsToSupervisorForFreshSocket(string name, bool le, int requests)
+    [InlineData("realme Buds Air6", false, 1)]
+    [InlineData("realme Buds Air 6", true, 3)]
+    [InlineData("realme Buds Air6 Pro", false, 3)]
+    [InlineData("realme Buds Air7", false, 3)]
+    public async Task SilentClassicConnection_ReturnsToSupervisorForFreshSocket(string name, bool le, int requests)
     {
         var device = new FakeOppoDevice { AnswerHandshake = false };
-        var identity = new DeviceIdentity("air5", name, new BluetoothAddress(0x112233445566));
+        var identity = new DeviceIdentity("realme", name, new BluetoothAddress(0x112233445566));
         var store = new DeviceStateStore();
         store.Reset(DeviceState.Empty with { Device = identity });
         var time = new FastTimeProvider(50);

@@ -72,6 +72,10 @@ public sealed record OppoModelDefinition
     /// <summary>24-bit product ids reported by <c>0x0103</c>.</summary>
     public IReadOnlyList<uint> ProductIds { get; init; } = [];
 
+    /// <summary>Air 5 (#27) and Air6 (#36) can open a silent WinRT RFCOMM endpoint. Resolve
+    /// the service with Winsock and reconnect on the first unanswered Classic handshake.</summary>
+    public bool PreferWinsockRfcomm => ProductIds.Any(id => id is OppoModels.RealmeBudsAir5ProductId or OppoModels.RealmeBudsAir6ProductId);
+
     /// <summary>Exact Bluetooth friendly names (case-insensitive) that identify the model before the channel is open.</summary>
     public IReadOnlyList<string> BluetoothNames { get; init; } = [];
 

@@ -30,6 +30,7 @@
 | 每个型号只用一个 UUID（来自型号配置），缺省时用 `00001107-…` | [协议实现] |
 | LE Audio 时改走 GATT：服务 `0000079A-…`，写特征 `0100079A-…`（Write/WriteWithoutResponse），通知特征 `0200079A-…`，帧格式相同，通知按字节流拼接 | **[X4 实测]**（传统链路断开、LE 已绑定且已连接时使用，见 LE_AUDIO.md） |
 | Windows 上用 `RfcommDeviceService` + `StreamSocket`，保护级别 `BluetoothEncryptionAllowNullAuthentication`，未打包应用无需声明 capability | [X4 实测] [社区] |
+| realme Buds Air6（`063412`）的日志记录了 17 次 RFCOMM 打开、46 次握手请求超时。与 Air 5（`062012`）一样，经典蓝牙优先通过 Winsock 解析 `0000079A-…`，打开失败再走 WinRT。首帧前等 300 ms，握手超时后由连接管理器重新建连。Pro 型号和 LE Audio 保持原有流程 | [用户日志 #36](https://github.com/TIANLI0/EncoDeck/issues/36)、[协议实现]，Air6 待真机复测 |
 | 耳机必须先由 Windows 建立音频连接（ACL）；EncoDeck 不会主动呼叫未连接的耳机 | 设计决定 |
 
 ## 2. 链路层帧
@@ -313,6 +314,8 @@ Free4 标准版 / 丹拿版的支持范围见 [设备兼容性](COMPATIBILITY.md
 
 **FreeBuds Pro 3（[协议实现]，待真机验证）**　首次读取 `2BB4` 功能 24 时，若同时请求模式与场景（`01 01 18 02 00 03 00`）未得到有效模式，再只请求模式（`01 01 18 02 00`）。只有同一功能的有效模式回报才开放写入，写后按成功的查询形式进行回读。无回报时可手动重试。Windows Sonic 由系统音频端点提供，与这条耳机命令无关。
 
+[#25](https://github.com/TIANLI0/EncoDeck/issues/25) 的提报人确认弹窗已恢复，重试仍未读到空间音频。[华为支持文档](https://consumer.huawei.com/cn/support/content/zh-cn15902980/) 将 Pro 3 列在高清空间音频机型中，独立空间音频列表没有该型号。未收到功能 24 的有效回报时，EncoDeck 按当前蓝牙地址选择唯一活动的 A2DP 输出，使用完整的渲染设备接口 ID 读取 [Windows 空间音效配置](https://learn.microsoft.com/en-us/uwp/api/windows.media.audio.spatialaudiodeviceconfiguration)。仅在用户操作后切换 Windows Sonic 并回读系统设置，区分已选和实际生效，不覆盖其他提供商的格式。此路径不提供耳机头部跟踪。
+
 ## 12. 小米 / Redmi RCSP（独立于 OPPO）
 
 来源：[BudsLink `ba3160d`](https://github.com/maniacx/BudsLink/tree/ba3160dfce72c192ebbdf2697b0341aa1e78fb56)（含 [PR #110](https://github.com/maniacx/BudsLink/pull/110) 的 REDMI Buds 6 Pro 会话记录）、[redmi-buds-bar（robin-liquidium）`e4337d2`](https://github.com/robin-liquidium/redmi-buds-bar/tree/e4337d2cb9f246c9e57d567524009d0959711825)、[mebuds `7028e23`](https://github.com/paradox-ng/mebuds/tree/7028e23435a449fd28d52fbb9ff2031946744684)、[MiBudsClient `59e0a44`](https://github.com/CesurPolat/MiBudsClient/tree/59e0a4469d80c19022d7da408453adb93b819ad3)、[OpenXia `f2650cf`](https://github.com/thetriu/OpenXia/tree/f2650cfbc62f8ebbd3c6ded9baac4027053c8f60) 与 [android_packages_apps_XiaomiTWS `0927e57`](https://github.com/web1n/android_packages_apps_XiaomiTWS/tree/0927e57cae772ac1016691b0930fb279fff51229)；Gadgetbridge、WinMi-Buds 与 redmi-buds-bar（ChristianVeneko）只用于核对事实。本项目尚未在 Windows 上用小米 / Redmi 耳机实测，下列内容为 **[社区]** 记录加 **[协议实现]**（模拟设备测试）。
@@ -390,7 +393,7 @@ Free4 标准版 / 丹拿版的支持范围见 [设备兼容性](COMPATIBILITY.md
 | 普通 v1 型号（不含 Free Pro）两项查询都无应答时，改用 BES v2 帧只读查询一次 `0xD0`（空 payload，异或与否帧相同），由应答的电量字节判断异或：明文 ≤ 100，异或后最高位必为 1；应答后只提供电量，不查询降噪与其他设置 | [推测] [协议实现] |
 | W830NB 使用 BES v2 帧与异或 payload（音效查询 `0xD5` 应答 `A5` 即预设 0）；对 v1 帧不应答，且控制通道打开约 2 秒后整条蓝牙链路断开 | [社区]（devicePEQ 抓包）、用户诊断日志（#18） |
 | W830NB 直接使用 BES v2 异或帧，从不发送 v1 帧；电量 `0xD0`、降噪 `0xCC`、音效 `0xD5`、场景 `0x08` 均为只读查询，应答后才提供对应设置 | [协议实现] |
-| 漫步者充电状态没有任何真机证据，不实现 | — |
+| Atom Max 2.0（产品 605）为头戴式，支持私有 SPP 和 `48098903-…` GATT。电量读 `0xD0`，按 v2、v1 顺序只读协商，跳过 TWS 的 `0xF2`。只在降噪 `0xCC` 返回已知 v1 布局或 v2 槽位（`10`、`1B`、`17`）时接受对应格式，单字节 `0x08` 为 0 或 1 时才提供游戏开关。启用实验性功能后可写入，需独立回读确认 | [厂商目录](https://www.edifier.com.cn/product/product-specs-947.html)、Edifier Connect 8.5.3 产品表与解析逻辑、[协议实现]，具体回包与控制效果待 [#37](https://github.com/TIANLI0/EncoDeck/issues/37) 真机验证 |
 
 ### 14.1 漫步者・花再 Free Pro（固件 3.0.0）
 

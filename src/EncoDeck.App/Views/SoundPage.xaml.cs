@@ -540,6 +540,22 @@ public sealed partial class SoundPage : Page
         var options = f.SpatialOptions;
         SpatialCard.Visibility = Show(options.IsAvailable || f.OfferWindowsSpatialSound);
         WindowsSpatial.Visibility = Show(f.OfferWindowsSpatialSound);
+        if (f.OfferWindowsSpatialSound)
+        {
+            bool sonic = f.WindowsMode is WindowsSpatialMode.Sonic or WindowsSpatialMode.SonicInactive;
+            SonicSwitch.Visibility = Show(sonic || f.WindowsMode == WindowsSpatialMode.Off);
+            SonicSwitch.IsOn = sonic;
+            SonicSwitch.IsEnabled = !f.WindowsSpatialBusy;
+            string? note = f.WindowsSpatialFailed ? "Sound_SonicFailed" : f.WindowsMode switch
+            {
+                WindowsSpatialMode.Other => "Sound_SonicOther",
+                WindowsSpatialMode.SonicInactive => "Sound_SonicInactive",
+                WindowsSpatialMode.Unavailable when !f.WindowsSpatialBusy => "Sound_SonicUnavailable",
+                _ => null,
+            };
+            WindowsSpatialStatus.Text = note is null ? string.Empty : Loc.Get(note);
+            WindowsSpatialStatus.Visibility = Show(note is not null);
+        }
         SpatialHost.Visibility = Show(options.IsAvailable);
         SpatialHiResNote.Visibility = Show(options.IsAvailable && f.IsHiResOn && !f.IsMoondrop);
         if (!options.IsAvailable) return;
@@ -571,29 +587,30 @@ public sealed partial class SoundPage : Page
         }
     }
 
+    private async void OnWindowsSonicToggled(object sender, RoutedEventArgs e)
+    {
+        if (_syncing || !IsLoaded || !Features.OfferWindowsSpatialSound) return;
+        await Features.SetWindowsSonicAsync(SonicSwitch.IsOn);
+    }
+
+    private void OnRetrySpatial(object sender, RoutedEventArgs e) => Features.UpdateWindowsSpatial(refresh: true);
+
     private async void OnOpenWindowsSpatial(object sender, RoutedEventArgs e)
     {
         if (Features.State.Device is not { } device || !Features.OfferWindowsSpatialSound) return;
         try
         {
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && Features.WindowsSpatialEndpoint is { } id)
             {
-                var endpoints = await new WindowsAudioEndpointPlatform().GetRenderEndpointsAsync(CancellationToken.None);
-                if (!IsLoaded || Features.State.Device?.DeviceId != device.DeviceId) return;
-                var endpoint = endpoints.FirstOrDefault(ep => ep is { Kind: AudioEndpointKind.ClassicA2dpRender, IsActive: true, IsDisabled: false }
-                    && ep.BelongsTo(device.Address.Value));
-                if (endpoint is not null)
-                {
-                    string id = WindowsAudioEndpointPlatform.ToMmDeviceId(endpoint.InstanceId);
-                    if (await Windows.System.Launcher.LaunchUriAsync(new Uri($"ms-settings:sound-properties?endpointId={Uri.EscapeDataString(id)}"))) return;
-                }
+                if (await Windows.System.Launcher.LaunchUriAsync(new Uri($"ms-settings:sound-properties?endpointId={Uri.EscapeDataString(id)}"))) return;
             }
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException)
         {
-            // The device can disappear during enumeration. The general sound page still works.
+            // The endpoint may disappear before Windows can open its properties.
         }
-        if (IsLoaded) await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"));
+        if (IsLoaded && Features.State.Device?.DeviceId == device.DeviceId)
+            await Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:sound"));
     }
 
     /// <summary>Two columns when there is room; the side cards move under the EQ when narrow or alone.</summary>

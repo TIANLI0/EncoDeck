@@ -142,7 +142,8 @@ internal static partial class OppoCatalog
             // "N" is the official configuration's neckband type.
             Form = model.Type == "N" ? DeviceForm.Headphones : DeviceForm.Earbuds,
             ProductIds = [model.ProductIdValue],
-            BluetoothNames = model.Names,
+            BluetoothNames = model.ProductIdValue == OppoModels.RealmeBudsAir6ProductId
+                ? [.. model.Names, "realme Buds Air 6"] : model.Names,
             // The official client uses the configured UUID, 00001107-… when none is set.
             // (the other candidate stays as a fallback for firmware that moved it).
             ServiceUuids = ServiceUuids(model.Uuid),

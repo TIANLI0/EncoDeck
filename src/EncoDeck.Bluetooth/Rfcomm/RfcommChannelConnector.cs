@@ -129,15 +129,15 @@ public sealed class RfcommChannelConnector(IDeviceProfileRegistry profiles, ILog
 
         var identity = new DeviceIdentity(deviceId, device.Name, new BluetoothAddress(device.BluetoothAddress));
         var profile = profiles.Match(identity);
-        if (profile is OppoDeviceProfile oppo && oppo.Definition.ProductIds.Contains(OppoModels.RealmeBudsAir5ProductId)
+        if (profile is OppoDeviceProfile { Definition.PreferWinsockRfcomm: true } oppo
             && serviceUuids.Contains(OppoServiceUuids.Secondary))
         {
-            // #27: the StreamSocket opened against an unresolved WinRT endpoint but no handshake came back.
+            // #27, #36: WinRT opened a StreamSocket but no handshake came back.
             // As in QuickBuds on Windows, let Winsock resolve the vendor service UUID and connect directly.
             var result = await BluetoothSocketByteChannel.OpenAsync(device.BluetoothAddress, OppoServiceUuids.Secondary, cancellationToken).ConfigureAwait(false);
             if (result.Status == ChannelOpenStatus.Opened) return result;
             connectFailure = result;
-            _logger.LogInformation("realme Buds Air 5 Winsock connection failed: {Detail}", result.Detail);
+            _logger.LogInformation("{Model} Winsock connection failed: {Detail}", oppo.ModelId, result.Detail);
         }
 
         if (serviceUuids.Contains(MoondropConstants.SppServiceId) &&

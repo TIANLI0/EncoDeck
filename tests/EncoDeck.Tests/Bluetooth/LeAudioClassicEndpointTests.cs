@@ -378,7 +378,7 @@ public class LeAudioClassicEndpointTests
     {
         var fake = new FakeEndpointPlatform([Le(), A2dp(), LeCapture()]);
 
-        var result = await LeAudioMicrophone.SetEnabledAsync(Primary, false, fake);
+        var result = await LeAudioMicrophone.SetEnabledAsync(Primary, false, fake, TestContext.Current.CancellationToken);
 
         Assert.True(result.Success);
         Assert.Equal((LeCapture().InstanceId, false), Assert.Single(fake.Calls));
@@ -390,11 +390,11 @@ public class LeAudioClassicEndpointTests
     public async Task Microphone_EnableRestoresAndMissingEndpointFails()
     {
         var fake = new FakeEndpointPlatform([LeCapture(disabled: true)]);
-        Assert.True((await LeAudioMicrophone.SetEnabledAsync(Primary, true, fake)).Success);
+        Assert.True((await LeAudioMicrophone.SetEnabledAsync(Primary, true, fake, TestContext.Current.CancellationToken)).Success);
         Assert.False(fake.Endpoints.Single().IsDisabled);
 
         var empty = new FakeEndpointPlatform([Le()]);
-        Assert.False((await LeAudioMicrophone.SetEnabledAsync(Primary, false, empty)).Success);
+        Assert.False((await LeAudioMicrophone.SetEnabledAsync(Primary, false, empty, TestContext.Current.CancellationToken)).Success);
         Assert.Empty(empty.Calls);
     }
 

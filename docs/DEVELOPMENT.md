@@ -2,17 +2,22 @@
 
 ## 环境
 
-| 组件 | 版本（2026-10 实测可用） |
+| 组件 | 版本（2026-12 实测可用） |
 |---|---|
 | Windows | 10 19041+ / 11（开发机：Windows 11 build 26340 x64） |
-| .NET SDK | 10.0.402（`global.json` 要求 10.0.100+，`latestFeature` 前滚，禁止预览版） |
-| Windows App SDK | 2.5.1（稳定版） |
-| Windows SDK 目标框架 | `net10.0-windows10.0.26100.0`（`10.0.28000.0` 在 SDK 10.0.402 上报 NETSDK1140） |
-| H.NotifyIcon.WinUI | 2.4.1（稳定版；2.5.0 仅有预览版） |
+| .NET SDK | 10.0.405（`global.json` 要求 10.0.100+，`latestFeature` 前滚，禁止预览版） |
+| Microsoft.Extensions | 10.0.16（与 .NET 10 一起维护） |
+| Windows App SDK | 2.7.2 |
+| Windows SDK 目标框架 | `net10.0-windows10.0.26100.0` |
+| Microsoft.Windows.SDK.BuildTools | 10.0.28000.3231 |
+| Vortice.Direct3D11 / D3DCompiler / MediaFoundation | 3.9.0 |
+| H.NotifyIcon.WinUI | 2.4.1 |
 | CommunityToolkit.Mvvm | 8.4.2 |
-| xunit.v3 | 3.2.2 + xunit.runner.visualstudio 3.1.5（VSTest） |
+| VSTest | Microsoft.NET.Test.Sdk 18.13.0 + xunit.v3.mtp-off 4.0.4 + xunit.runner.visualstudio 4.0.2 |
 
 **不需要** Visual Studio、MSIX 工具或任何 workload：`dotnet build` 即可编译 XAML。所有包版本集中在 `Directory.Packages.props`。
+
+测试项目使用 [`xunit.v3.mtp-off`](https://xunit.net/docs/getting-started/v3/microsoft-testing-platform) 保留 VSTest，确保本地和 CI 都能继续使用 `dotnet test` 及 `--logger trx`。切换到 `xunit.v3` 4.x 默认包会启用 Microsoft.Testing.Platform v2，需要同时调整运行器和报告参数。
 
 ## 常用命令
 
@@ -68,11 +73,12 @@ tests/EncoDeck.Tests     单元测试（含 X4 实测抓包回归）
 ## 部署说明（unpackaged）
 
 - `WindowsAppSDKSelfContained=true` + `SelfContained=true`：Windows App SDK 运行时与 .NET 运行时都放在应用目录，用户无需安装任何运行时；不需要 VC++ 运行库（已检查原生 DLL 导入表）。
-- 实测发布目录约 178 MB / 479 个文件（已排除 WinAppSDK 的 AI/ML/Search/Widgets 组件），包含 `EncoDeck.exe`、`EncoDeck.pri`、`Microsoft.WindowsAppRuntime.dll`、`Microsoft.ui.xaml.dll`。
+- 自包含发布目录应包含 `EncoDeck.exe`、`EncoDeck.pri`、`Microsoft.WindowsAppRuntime.dll`、`Microsoft.ui.xaml.dll`。项目通过 `ExcludeAssets="all"` 排除 WinAppSDK 的 AI、ML、Search 和 Widgets 组件。
+- 共享版使用 `-p:SelfContained=false -p:WindowsAppSDKSelfContained=false`。升级 Windows App SDK 时，同步更新 `installer/fluentsetup.json` 的 `requirements.windowsAppRuntime.version`。安装器仅在已具备 .NET 10 和所需 Windows App Runtime 时选择共享版，其他情况使用自包含版。
 - 已在本机验证发布版：`--background` 启动 → 发现 X4 → `--exit` 正常退出（退出码 0）。**尚未**在“干净”的、从未安装过开发工具的机器上验证；发布前请在虚拟机中复测。
 - 单文件发布会解压到 `%TEMP%`，不推荐；用户数据始终写入 `%LOCALAPPDATA%\EncoDeck`。
-- ARM64：项目已配置 `win-arm64`，但尚未构建测试，CI 只发布 x64。
-- 资源占用（实测）：安装包约 48 MB；托盘常驻空闲时 60 秒窗口 CPU ≈ 0.18% / 单核，工作集约 128 MB。
+- GitHub Release 的安装包和便携包使用 x64。商店构建脚本 `build/build-msix.ps1` 会将 x64 和 ARM64 两个 MSIX 合并打包。ARM64 已验证打包，尚未在 ARM64 设备上运行验证。
+- 本地未签名安装包约 55 MiB。此前实测托盘常驻空闲时 60 秒窗口 CPU ≈ 0.18% / 单核，工作集约 128 MB。
 
 ## 命令行参数
 

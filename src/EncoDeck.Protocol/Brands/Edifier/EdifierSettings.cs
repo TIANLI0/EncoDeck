@@ -72,6 +72,21 @@ internal static class EdifierSettings
         _ => null,
     };
 
+    // #37: only use a layout identified by a complete 0xCC report. In particular, v2
+    // identifiers are not v1 modes, and 0x1B alone does not establish W830NB levels.
+    internal static EdifierAnc? HeadphoneNoiseLayout(bool version2, ReadOnlySpan<byte> p)
+    {
+        if (!version2)
+            return p is [>= 1 and <= 3] or [>= 1 and <= 3, >= 3 and <= 9] ? EdifierAnc.V1 : null;
+        return p switch
+        {
+            [EdifierConstants.AncSlotW860, >= 1 and <= 5] => EdifierAnc.SlotW860,
+            [EdifierConstants.AncSlotEvo, >= 1 and <= 6] or [EdifierConstants.AncSlotEvo, 5, >= 3 and <= 9] => EdifierAnc.SlotEvo,
+            [EdifierConstants.AncSlotX5, >= 1 and <= 3] => EdifierAnc.SlotX5,
+            _ => null,
+        };
+    }
+
     /// <summary>W830NB value of the ambient mode; its level follows as a third byte.</summary>
     private const byte W830Ambient = 5;
 

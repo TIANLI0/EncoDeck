@@ -18,7 +18,7 @@ namespace EncoDeck.App.ViewModels;
 /// Pages render from <see cref="State"/> whenever <see cref="Changed"/> fires; every write goes to
 /// the earbuds and is shown only after the earbuds confirm it.
 /// </summary>
-public sealed class FeaturesViewModel
+public sealed partial class FeaturesViewModel
 {
     /// <summary>Long-press cycle bits (protocol index of each top-level mode).</summary>
     public const uint OffBit = 1u << 0, NoiseCancellingBit = 1u << 1, TransparencyBit = 1u << 2, AdaptiveBit = 1u << 11;
@@ -44,6 +44,7 @@ public sealed class FeaturesViewModel
         _dispatcher = dispatcher;
         _settings.Changed += (_, _) => Queue();
         _store.StateChanged += (_, _) => Queue();
+        Queue();
     }
 
     /// <summary>Raised on the UI thread after the device state changed (coalesced).</summary>
@@ -107,6 +108,8 @@ public sealed class FeaturesViewModel
     public bool HasSwitch(DeviceToggle toggle) => State.Profile switch
     {
         OppoDeviceProfile => Model?.FeatureSwitches.Any(f => f.Toggle == toggle && f.Support == CapabilitySupport.Supported) == true,
+        // An EDIFIER reply may predate a change to the experimental preference.
+        EncoDeck.Protocol.Brands.Edifier.EdifierProfile when toggle == DeviceToggle.GamingMode => Has(DeviceCapability.GamingMode),
         IControllableProfile profile => profile.Toggles.Contains(toggle),
         UsbHeadsetProfile usb => usb.Toggles.Contains(toggle),
         _ => false,
@@ -200,9 +203,6 @@ public sealed class FeaturesViewModel
 
     /// <summary>The spatial modes to offer. The home row and the sound card share it, so a row never opens an empty card.</summary>
     public SpatialAudioOptions SpatialOptions => SpatialAudioOptions.For(State.Profile, Has);
-
-    public bool OfferWindowsSpatialSound => State.Profile is EncoDeck.Protocol.Brands.Huawei.HuaweiDeviceProfile
-        { IsFreeBudsPro3: true, SpatialConfirmed: false };
 
     public Task<CommandResult> SetSpatialAudioAsync(SpatialAudioMode mode) => Run(() => _commands.SetSpatialAudioAsync(mode));
 
@@ -413,6 +413,7 @@ public sealed class FeaturesViewModel
         _dispatcher.TryEnqueue(DispatcherQueuePriority.Normal, () =>
         {
             Volatile.Write(ref _queued, 0);
+            UpdateWindowsSpatial();
             Changed?.Invoke(this, EventArgs.Empty);
         });
     }

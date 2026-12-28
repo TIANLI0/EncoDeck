@@ -4,6 +4,30 @@
 
 This file records the user-visible changes of every EncoDeck version (Keep a Changelog, Semantic Versioning). Since 1.15.0 each version lists the Chinese notes first and the English ones below the divider.
 
+## [1.21.0-beta.1] - 2026-12-28 · 耳机连接与空间音频 / Headset connectivity and spatial sound
+
+### 新增
+
+- **漫步者 Atom Max 2.0** 按头戴式耳机显示单一电量。耳机返回可识别的状态后，在「设备」中启用实验性功能即可试用降噪、环境声和游戏模式。控制效果还需真机验证（[#37](https://github.com/TIANLI0/EncoDeck/issues/37)）。
+- **华为 FreeBuds Pro 3** 未报告独立空间音频模式时，可在「音效 → 空间音频」为当前耳机的立体声输出开关 Windows Sonic。头部跟踪仍需兼容的华为手机或平板（[#25](https://github.com/TIANLI0/EncoDeck/issues/25)）。
+
+### 改进
+
+- 针对 **realme Buds Air6** 在经典蓝牙下能识别但无法控制的问题，调整了连接方式和首次握手时机。握手超时后会重新建立控制连接，欢迎使用遇到问题的设备复测（[#36](https://github.com/TIANLI0/EncoDeck/issues/36)）。
+- 将 Windows App SDK 更新至 2.7.2，Vortice 图形和视频组件更新至 3.9.0。未安装所需运行时的电脑会自动使用自包含版。
+
+---
+
+### Added
+
+- **EDIFIER Atom Max 2.0** now shows a single battery level. Once the headset reports a recognized state, enable experimental features under Devices to try noise cancellation, ambient sound and gaming mode. These controls still need testing on hardware ([#37](https://github.com/TIANLI0/EncoDeck/issues/37)).
+- If **HUAWEI FreeBuds Pro 3** do not report an independent spatial audio mode, go to Sound → Spatial audio to switch Windows Sonic on or off for the earbuds’ stereo output. Head tracking still requires a compatible Huawei phone or tablet ([#25](https://github.com/TIANLI0/EncoDeck/issues/25)).
+
+### Improved
+
+- For **realme Buds Air6** detected over Classic Bluetooth with unresponsive controls, EncoDeck now adjusts how it connects and when it sends the first handshake. It opens a fresh control connection after a timeout. Feedback from affected devices is welcome ([#36](https://github.com/TIANLI0/EncoDeck/issues/36)).
+- Updated the Windows App SDK to 2.7.2 and Vortice graphics and video libraries to 3.9.0. The installer automatically uses the self-contained build on PCs without the required runtimes.
+
 ## [1.20.0] - 2026-12-26 · 自定义耳机外观与颈椎健康 / Custom artwork and neck health
 
 ### 新增

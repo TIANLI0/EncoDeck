@@ -31,6 +31,15 @@ public static partial class EdifierProfiles
                 "W820NB Double Gold: mEDIFIER frame capture and HyperEars PR #50 real-device record",
                 aliases: ["w820nb双金标版", "w820nbdoublegold"])),
         new EdifierProfile("edifier-w200bt", "EDIFIER W200BT", "w200bt", isGeneric: false),
+        // Edifier Connect 8.5.3 product 605: over-ear (IsTWS=false), private SPP and BLE.
+        // #37 has no capture. Determine the framing and noise layout from reads on each connection.
+        new EdifierProfile("edifier-605", "EDIFIER Atom Max 2.0", "atommax20", isGeneric: false,
+            gattService: "48098903-1a48-11e9-ab14-d663bd873d93",
+            spec: new EdifierSpec(EdifierFraming.Negotiate, StateBattery: false, EdifierAnc.Probe,
+                EdifierFeatures.Noise | EdifierFeatures.GameMode,
+                Experimental: EdifierFeatures.Noise | EdifierFeatures.GameMode,
+                Evidence: "Atom Max 2.0: Edifier Connect product 605, single battery. Controls require a recognized response. No hardware verification.",
+                DetectNoiseLayout: true)),
         // mEDIFIER deviceinfo.json hides noise, ambient, button control and game mode on W200BT Plus.
         new EdifierProfile("edifier-w200bt-plus", "EDIFIER W200BT Plus", "w200btplus", isGeneric: false,
             spec: EdifierSpec.Headphones(EdifierFeatures.PowerOffTimer | EdifierFeatures.SoundEffect,
@@ -152,6 +161,7 @@ internal sealed record EdifierPrompts(TimeSpan Noise, TimeSpan SoundEffect, Time
 /// <param name="Experimental">Features without reply samples: offered after read-back only while experimental features are on.</param>
 /// <param name="RequireBrand">Require an EDIFIER or 花再 prefix and an exact model match to avoid name collisions.</param>
 /// <param name="Prompts">Voice prompts after a change, during which the headset ignores writes; null where none were observed.</param>
+/// <param name="DetectNoiseLayout">For single-battery headsets with ANC whose dialect is identified from a complete noise report.</param>
 internal sealed record EdifierSpec(
     EdifierFraming Framing,
     bool StateBattery,
@@ -161,7 +171,8 @@ internal sealed record EdifierSpec(
     string Evidence = "EDIFIER v1 protocol (mEDIFIER via OppoPodsManager). No local hardware verification.",
     IReadOnlyList<string>? Aliases = null,
     bool RequireBrand = false,
-    EdifierPrompts? Prompts = null)
+    EdifierPrompts? Prompts = null,
+    bool DetectNoiseLayout = false)
 {
     /// <summary>Noise control that is offered before any read-back (v1 headphones, as before).</summary>
     public bool StaticNoise => Framing == EdifierFraming.V1 && Anc == EdifierAnc.V1 && !StateBattery;
@@ -309,6 +320,7 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
         // Loli is a common spelling of Lolli. Exact matching prevents Pro 2S/3i and
         // Max 2.0 from being swallowed by the shorter model (or claiming unrelated Atom devices).
         if (IsTws) return withoutBrand.Replace("loli", "lolli", StringComparison.Ordinal) == _nameKey ? 100 : 0;
+        if (Spec.DetectNoiseLayout) return withoutBrand == _nameKey ? 100 : 0;
         if (withoutBrand == _nameKey || Spec.Aliases?.Contains(withoutBrand) == true) return 100;
         return !Spec.RequireBrand && name.Contains(_nameKey, StringComparison.Ordinal) ? 90 : 0;
     }
@@ -327,14 +339,15 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
             .Set(DeviceCapability.AdaptiveNoiseCancellation, CapabilitySupport.Unsupported, "Not implemented.")
             .Set(DeviceCapability.CustomEqualizer, CapabilitySupport.Unsupported, "Not implemented.");
 
+        var noiseSupport = Spec.Experimental.HasFlag(EdifierFeatures.Noise) ? CapabilitySupport.Experimental : CapabilitySupport.Supported;
         b.Set(DeviceCapability.NoiseCancellation, Spec.Anc switch
         {
             EdifierAnc.None => CapabilitySupport.Unsupported,
             _ when Spec.StaticNoise && !IsTws => CapabilitySupport.Supported,
-            _ => NoiseConfirmed ? CapabilitySupport.Supported : CapabilitySupport.Unknown,
+            _ => NoiseConfirmed ? noiseSupport : CapabilitySupport.Unknown,
         }, evidence);
         bool levels = NoiseConfirmed && (Confirmed.HasFlag(EdifierFeatures.AmbientLevel) || Spec.Anc is EdifierAnc.SlotW860 or EdifierAnc.SlotEvo or EdifierAnc.SlotW830);
-        b.Set(DeviceCapability.NoiseCancellationLevel, levels ? CapabilitySupport.Supported : CapabilitySupport.Unsupported,
+        b.Set(DeviceCapability.NoiseCancellationLevel, levels ? noiseSupport : CapabilitySupport.Unsupported,
             levels ? evidence : "No level read back.");
         Feature(DeviceCapability.GamingMode, EdifierFeatures.GameMode);
         Feature(DeviceCapability.TouchCustomization, EdifierFeatures.KeyControl);
@@ -403,7 +416,7 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
         }
         return options;
 
-        static NoiseControlOption Option(NoiseControlMode mode, string? level, string name, string key) =>
-            new(mode, level, name, key, CapabilitySupport.Supported);
+        NoiseControlOption Option(NoiseControlMode mode, string? level, string name, string key) =>
+            new(mode, level, name, key, Spec.Experimental.HasFlag(EdifierFeatures.Noise) ? CapabilitySupport.Experimental : CapabilitySupport.Supported);
     }
 }
