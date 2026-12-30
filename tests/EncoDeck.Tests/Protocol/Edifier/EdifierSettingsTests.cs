@@ -1028,6 +1028,200 @@ public sealed class EdifierSettingsTests
         Assert.Contains(EdifierDeviceController.PowerOffTimerOption(45).Choices, c => c.Value == 45 && c.LabelKey == "PowerOff_Minutes");
     }
 
+    [Fact]
+    public async Task LolliPro5_ReadsAndWritesEverySupportedSetting()
+    {
+        var device = new FakeEdifier(Hex("2E 05 06"), true)
+        {
+            Lolli = true,
+            State = [3, 0x51, 0x51, 0, 3, 0x11],
+            SoundEffect = 2,
+            Scene = [0, 6],
+        };
+        await RunAsync("EDIFIER Lolli Pro 5", device, false, async (controller, store) =>
+        {
+            var profile = Assert.IsType<EdifierProfile>(store.Current.Profile);
+            Assert.Equal("edifier-479", profile.ModelId);
+            Assert.Equal(81, store.Current.Battery.Left?.Value.Level);
+            Assert.Equal(81, store.Current.Battery.Right?.Value.Level);
+            Assert.Equal(NoiseControlMode.Transparency, store.Current.NoiseControl?.Value.Mode);
+            Assert.Equal("ambient0", store.Current.NoiseControl?.Value.LevelId);
+            // Four fixed presets; slot 4 ("发烧友" / audiophile) is the custom curve itself.
+            Assert.Equal(4, profile.EqualizerPresets.Count);
+            Assert.Equal("edifier-eq-2", store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.Equal(6, profile.GestureSlots.Count);
+            Assert.Equal(6, store.Current.KeyFunctions?.Value.Count);
+            Assert.Equal(5, store.Current.PromptVolume?.Value);
+            Assert.Contains(profile.NoiseControlOptions, o => o.LevelId == EdifierSettings.AdaptiveLevel);
+            Assert.Equal(0, store.Current.Options[EdifierSettings.SceneOption].Value.Value);
+            Assert.Equal(0, store.Current.Options[EdifierDeviceController.PowerOffOption].Value.Value);
+            Assert.Equal([0, 10, 20, 30, 60, 90],
+                store.Current.Options[EdifierDeviceController.PowerOffOption].Value.Choices.Select(c => c.Value).ToArray());
+            Assert.Equal(2, store.Current.Options[EdifierSettings.HdCodecOption].Value.Value);
+            Assert.Equal(7, store.Current.Options[EdifierSettings.SensitivityOption].Value.Value);
+            Assert.Equal(2, store.Current.Options[EdifierSettings.WearModeOption].Value.Value);
+
+            Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.NoiseCancellation, EdifierSettings.AdaptiveLevel), Ct)).IsSuccess);
+            Assert.Equal("2E01", Convert.ToHexString(device.Last(0xC1)));
+            Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency, EdifierSettings.AmbientLevelId(3)), Ct)).IsSuccess);
+            Assert.Equal("2E0509", Convert.ToHexString(device.Last(0xC1)));
+            Assert.False((await controller.SetEqualizerPresetAsync("edifier-eq-4", Ct)).IsSuccess);
+            Assert.True((await ((IAdvancedDeviceCommands)controller).SelectCustomEqualizerAsync(
+                Assert.Single(store.Current.CustomEqualizers!.Value).Id, Ct)).IsSuccess);
+            Assert.Equal("04", Convert.ToHexString(device.Last(0xC4)));
+            Assert.Null(store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.Equal(4, store.Current.Equalizer?.Value.RawPresetValue);
+            Assert.True(Assert.Single(store.Current.CustomEqualizers!.Value).IsSelected);
+            Assert.True((await controller.SetOptionAsync(EdifierSettings.SceneOption, 1, Ct)).IsSuccess);
+            Assert.Equal("01", Convert.ToHexString(device.Last(0x09)));
+            Assert.True((await controller.SetOptionAsync(EdifierDeviceController.PowerOffOption, 10, Ct)).IsSuccess);
+            Assert.Equal("000A", Convert.ToHexString(device.Last(0xD1)));
+            Assert.True((await controller.SetPromptVolumeAsync(8, Ct)).IsSuccess);
+            Assert.Equal("08", Convert.ToHexString(device.Last(0x06)));
+            var firstSlot = profile.GestureSlots[0];
+            Assert.True((await ((IAdvancedDeviceCommands)controller).SetKeyFunctionAsync(
+                new KeyFunction(firstSlot.Side, firstSlot.Button, firstSlot.Action, 3), Ct)).IsSuccess);
+            Assert.Equal("0103", Convert.ToHexString(device.Last(0xF1)));
+            Assert.True((await controller.SetOptionAsync(EdifierSettings.SensitivityOption, 9, Ct)).IsSuccess);
+            Assert.Equal("0209", Convert.ToHexString(device.Last(0xFE)));
+            Assert.True((await controller.SetOptionAsync(EdifierSettings.WearModeOption, 1, Ct)).IsSuccess);
+            Assert.Equal("0101", Convert.ToHexString(device.Last(0xFC)));
+            Assert.True((await controller.SetOptionAsync(EdifierSettings.HdCodecOption, 4, Ct)).IsSuccess);
+            Assert.Equal("0C04", Convert.ToHexString(device.Last(0x92)));
+            Assert.True(store.Current.LinkRestarting);
+            Assert.Empty(device.Last(0x43));
+            Assert.Equal(EdifierProfile.LolliPro5BandEqualizer, Assert.IsType<EdifierProfile>(store.Current.Profile).BandEqualizer);
+            Assert.Equal(8, Assert.Single(store.Current.CustomEqualizers!.Value).Bands[0].Gain);
+        });
+    }
+
+    [Fact]
+    public async Task LolliPro5_ReadsAndWritesCustomEqCurve()
+    {
+        var device = new FakeEdifier(Hex("2E 05 06"), true) { Lolli = true, State = [3, 0x51, 0x51, 0, 3, 0x11] };
+        await RunAsync("EDIFIER Lolli Pro 5", device, false, async (controller, store) =>
+        {
+            var profile = Assert.IsType<EdifierProfile>(store.Current.Profile);
+            Assert.Equal(EdifierProfile.LolliPro5BandEqualizer, profile.BandEqualizer);
+            Assert.True(profile.Capabilities.IsAvailable(DeviceCapability.CustomEqualizer, false));
+            var curve = Assert.IsType<CustomEqualizer>(Assert.Single(store.Current.CustomEqualizers!.Value));
+            Assert.Equal(
+            [
+                new EqualizerBand(60, 8, 10), new EqualizerBand(1000, 7, 12),
+                new EqualizerBand(4000, 10, 18), new EqualizerBand(6000, 8, 10),
+            ], curve.Bands);
+            Assert.Equal(0, curve.MinGain);
+            Assert.Equal(12, curve.MaxGain);
+            Assert.Equal(6, Assert.IsType<EdifierProfile>(store.Current.Profile).BandEqualizer!.GainOffset);
+            Assert.Equal("@Edifier_Lolli_Eq_Audiophile", curve.Name);
+            Assert.False(curve.IsSelected);
+
+            var updated = curve with
+            {
+                Bands =
+                [
+                    new EqualizerBand(20, 5, 12), new EqualizerBand(300, 7, 12),
+                    new EqualizerBand(4000, 10, 18), new EqualizerBand(6000, 8, 10),
+                ],
+            };
+            Assert.True((await ((IAdvancedDeviceCommands)controller).SaveCustomEqualizerAsync(updated, Ct)).IsSuccess);
+            // Editing the curve activates EQ slot 4 (audiophile) before writing its bands.
+            Assert.Equal("04", Convert.ToHexString(device.Last(0xC4)));
+            Assert.Null(store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.Equal(4, store.Current.Equalizer?.Value.RawPresetValue);
+            // Write frames carry 0x00 in byte 1; the headset reports 0x02 in its 0x43 read-back.
+            Assert.Equal(
+            [
+                "00000014050C", "0100012C070C", "02000FA00A12", "03001770080A",
+            ], device.Requests.Where(r => r.Command == 0x44).Select(r => Convert.ToHexString(r.Payload)).ToArray());
+            Assert.Equal(updated.Bands, Assert.Single(store.Current.CustomEqualizers!.Value).Bands);
+            Assert.True(Assert.Single(store.Current.CustomEqualizers!.Value).IsSelected);
+
+            // A preset read-back clears the curve selection so the preset radio button lights up.
+            Assert.True((await controller.SetEqualizerPresetAsync("edifier-eq-1", Ct)).IsSuccess);
+            Assert.Equal("edifier-eq-1", store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.False(Assert.Single(store.Current.CustomEqualizers!.Value).IsSelected);
+
+            // Selecting the curve switches back to audiophile slot 4, rewrites its bands and lights up the radio button.
+            Assert.True((await ((IAdvancedDeviceCommands)controller).SelectCustomEqualizerAsync(curve.Id, Ct)).IsSuccess);
+            Assert.Equal("04", Convert.ToHexString(device.Last(0xC4)));
+            Assert.Null(store.Current.Equalizer?.Value.ActivePresetId);
+            Assert.Equal(4, store.Current.Equalizer?.Value.RawPresetValue);
+            Assert.True(Assert.Single(store.Current.CustomEqualizers!.Value).IsSelected);
+            Assert.Equal(updated.Bands, Assert.Single(store.Current.CustomEqualizers!.Value).Bands);
+
+            // Out-of-range frequency, gain or Q is rejected without sending any band write.
+            int before = device.Requests.Count(r => r.Command == 0x44);
+            Assert.False((await ((IAdvancedDeviceCommands)controller).SaveCustomEqualizerAsync(
+                updated with { Bands = [new EqualizerBand(201, 5, 12), .. updated.Bands.Skip(1)] }, Ct)).IsSuccess);
+            Assert.False((await ((IAdvancedDeviceCommands)controller).SaveCustomEqualizerAsync(
+                updated with { Bands = [new EqualizerBand(20, 13, 12), .. updated.Bands.Skip(1)] }, Ct)).IsSuccess);
+            Assert.False((await ((IAdvancedDeviceCommands)controller).SaveCustomEqualizerAsync(
+                updated with { Bands = [new EqualizerBand(20, 5, 21), .. updated.Bands.Skip(1)] }, Ct)).IsSuccess);
+            Assert.Equal(before, device.Requests.Count(r => r.Command == 0x44));
+        });
+    }
+
+    [Fact]
+    public async Task LolliPro5_EntersAmbientWithTwoByteModeWrite_ThenSetsGain()
+    {
+        var device = new FakeEdifier(Hex("2E 01"), true) { Lolli = true, State = [3, 0x51, 0x51, 0, 3, 0x11] };
+        await RunAsync("EDIFIER Lolli Pro 5", device, false, async (controller, store) =>
+        {
+            // Top-level transparency button (no level): [2E 05] enters ambient with its last gain.
+            Assert.True((await controller.SetNoiseControlAsync(new(NoiseControlMode.Transparency), Ct)).IsSuccess);
+            Assert.Equal("2E05", Convert.ToHexString(device.Last(0xC1)));
+            Assert.Equal(NoiseControlMode.Transparency, store.Current.NoiseControl?.Value.Mode);
+            Assert.Equal("ambient0", store.Current.NoiseControl?.Value.LevelId);
+
+            Assert.True((await controller.SetNoiseControlAsync(
+                new(NoiseControlMode.NoiseCancellation, EdifierSettings.AdaptiveLevel), Ct)).IsSuccess);
+            Assert.Equal("2E01", Convert.ToHexString(device.Last(0xC1)));
+
+            // Choosing a specific ambient level from ANC: [2E 05] first, then [2E 05 gain].
+            int before = device.Requests.Count(r => r.Command == 0xC1);
+            Assert.True((await controller.SetNoiseControlAsync(
+                new(NoiseControlMode.Transparency, EdifierSettings.AmbientLevelId(3)), Ct)).IsSuccess);
+            var writes = device.Requests.Where(r => r.Command == 0xC1).Skip(before).Select(r => Convert.ToHexString(r.Payload)).ToArray();
+            Assert.Equal(["2E05", "2E0509"], writes);
+            Assert.Equal("ambient+3", store.Current.NoiseControl?.Value.LevelId);
+
+            // Already in ambient: one 3-byte gain write, no mode entry.
+            before = device.Requests.Count(r => r.Command == 0xC1);
+            Assert.True((await controller.SetNoiseControlAsync(
+                new(NoiseControlMode.Transparency, EdifierSettings.AmbientLevelId(-2)), Ct)).IsSuccess);
+            Assert.Equal(["2E0504"], device.Requests.Where(r => r.Command == 0xC1).Skip(before).Select(r => Convert.ToHexString(r.Payload)).ToArray());
+        });
+    }
+
+    [Theory]
+    [InlineData("EDIFIER Lolli ANC")]
+    [InlineData("EDIFIER Lolli Air")]
+    [InlineData("EDIFIER Lolli Pro SE")]
+    [InlineData("EDIFIER Lolli5 ANC")]
+    [InlineData("EDIFIER Atom Lace")]
+    [InlineData("EDIFIER Atom ANC")]
+    public void LolliPro5Family_StaysExperimentalUntilOptIn(string name)
+    {
+        var profile = Match(name);
+        var spec = profile.Spec;
+        Assert.Equal(EdifierFraming.V2, spec.Framing);
+        Assert.Equal(EdifierAnc.SlotLolliPro5, spec.Anc);
+        Assert.Equal(spec.Features, spec.Experimental);
+        Assert.Contains("Only tested on Edifier Lolli Pro 5", spec.Evidence);
+
+        var gated = profile.WithConfirmed(spec.Features, false);
+        var optedIn = profile.WithConfirmed(spec.Features, true);
+        Assert.Equal(CapabilitySupport.Experimental, gated.Capabilities.Get(DeviceCapability.Equalizer).Support);
+        Assert.Equal(CapabilitySupport.Experimental, gated.Capabilities.Get(DeviceCapability.CustomEqualizer).Support);
+        foreach (EdifierFeatures feature in Enum.GetValues<EdifierFeatures>())
+        {
+            if (feature == EdifierFeatures.None || !spec.Features.HasFlag(feature)) continue;
+            Assert.False(gated.Offers(feature));
+            Assert.True(optedIn.Offers(feature));
+        }
+    }
+
     private static async Task RunAsync(string name, FakeEdifier device, bool allowExperimental,
         Func<IDeviceController, DeviceStateStore, Task> assertions, EdifierPrompts? prompts = null)
     {
@@ -1062,8 +1256,21 @@ public sealed class EdifierSettingsTests
     {
         private readonly List<(byte Command, byte[] Payload)> _requests = [];
         private byte[] _noise = noise;
+        private byte _lolliGain = 6;
         private byte[]? _timer;
         private byte _game, _inEar = 1;
+        private byte[] _hd = [0x0C, 0x02];
+        private byte[] _sens = [0x02, 0x07];
+        private byte[] _wear = [0x01, 0x02];
+        private byte _tone = 5;
+        private byte[]? _lolliTimer;
+        // Captured Lolli Pro 5 0x43 curve: 60/1000/4000/6000 Hz, "人声".
+        private byte[] _customEq = Hex("0B 04 00 02 00 3C 08 0A 01 02 03 E8 07 0C 02 02 0F A0 0A 12 03 02 17 70 08 0A 0F 8D 0E 6B E4 BA BA E5 A3 B0");
+        private readonly Dictionary<int, byte[]> _taps = new()
+        {
+            [1] = [1, 2, 0], [2] = [2, 2, 0], [3] = [3, 1, 0],
+            [4] = [4, 1, 0], [8] = [8, 5, 0x13], [9] = [9, 6, 0],
+        };
 
         public FakeByteChannel Channel { get; } = new();
 
@@ -1075,6 +1282,9 @@ public sealed class EdifierSettingsTests
         public byte[] Battery { get; init; } = [80];
 
         public byte[] State { get; init; } = [3, 80, 70, 60];
+
+        /// <summary>Lolli Pro 5 plaintext BES v2 layout for the more complete setting set.</summary>
+        public bool Lolli { get; init; }
 
         public byte KeyMask { get; set; } = 7;
 
@@ -1195,6 +1405,55 @@ public sealed class EdifierSettingsTests
         private (byte Head, byte[] Payload)? Answer(byte command, byte[] p)
         {
             const byte bb = EdifierConstants.ResponseHeadBb, cc = EdifierConstants.ResponseHeadCc;
+            if (Lolli)
+            {
+                switch (command)
+                {
+                    case 0xF2: return (bb, State);
+                    case 0xCC: return (bb, _noise);
+                    case 0xC1:
+                        if (!IgnoreWrites)
+                        {
+                            // Lolli Pro 5: [2E 05] enters ambient with the last gain; the 3-byte gain form
+                            // is ignored unless the headset is already in ambient (phone app verified).
+                            bool inAmbient = _noise.Length >= 2 && _noise[1] == EdifierConstants.LolliAmbient;
+                            if (p is [EdifierConstants.AncSlotLolliPro5, EdifierConstants.LolliAmbient])
+                                _noise = [EdifierConstants.AncSlotLolliPro5, EdifierConstants.LolliAmbient, _lolliGain];
+                            else if (p is [EdifierConstants.AncSlotLolliPro5, EdifierConstants.LolliAmbient, var gain])
+                            {
+                                if (inAmbient) { _lolliGain = gain; _noise = p; }
+                            }
+                            else _noise = p;
+                        }
+                        return (bb, p is [EdifierConstants.AncSlotLolliPro5, EdifierConstants.LolliAmbient]
+                            ? _noise : p);
+                    case 0xD5: return (bb, [SoundEffect]);
+                    case 0xC4: if (!IgnoreWrites) SoundEffect = p[0]; return (bb, p);
+                    case 0x08: return (bb, Scene ?? [0, 6]);
+                    case 0x09: if (!IgnoreWrites) Scene = [p[0], 6]; return (bb, p);
+                    case 0xF0: return p is [var trig, ..] && _taps.TryGetValue(trig, out var tap) ? (bb, tap) : null;
+                    case 0xF1: if (!IgnoreWrites && p.Length >= 2) _taps[p[0]] = [.. p]; return (bb, p);
+                    case 0x91: return (bb, _hd);
+                    case 0x92: if (!IgnoreWrites) _hd = p; return (bb, p);
+                    case 0xFD: return (bb, _sens);
+                    case 0xFE: if (!IgnoreWrites) _sens = p; return (bb, p);
+                    case 0x05: return (bb, [_tone]);
+                    case 0x06: if (!IgnoreWrites) _tone = p[0]; return (bb, p);
+                    case 0xD3: return (bb, _lolliTimer ?? [0, 0]);
+                    case 0xD1: if (!IgnoreWrites) _lolliTimer = p; return (cc, [1]);
+                    case 0xD2: if (!IgnoreWrites) _lolliTimer = null; return (cc, [1]);
+                    case 0xFB: return (bb, _wear);
+                    case 0xFC: if (!IgnoreWrites) _wear = p; return (bb, p);
+                    case 0x43: return (bb, _customEq);
+                    case 0x44:
+                        if (!IgnoreWrites && p.Length == 6 && p[0] < 4)
+                        {
+                            Array.Copy(p, 2, _customEq, 2 + 6 * p[0] + 2, 4);
+                        }
+                        return (bb, [1]);
+                    default: return null;
+                }
+            }
             switch (command)
             {
                 case 0xD8: return (bb, new byte[21]); // Synthetic: preserve length, not device-specific contents.

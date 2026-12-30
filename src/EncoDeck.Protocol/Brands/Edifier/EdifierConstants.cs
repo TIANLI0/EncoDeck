@@ -108,4 +108,50 @@ public static class EdifierConstants
     public const byte AncSlotW860 = 0x10;
     public const byte AncSlotEvo = 0x1B;
     public const byte AncSlotX5 = 0x17;
+
+    /// <summary>Lolli Pro 5: noise group 46, ambient value 5, EQ group 56, scene group 6 (plaintext BES v2).</summary>
+    public const byte AncSlotLolliPro5 = 46;
+    public const byte LolliAmbient = 5;
+    public const byte LolliEqGroup = 56;
+    public const byte LolliSceneGroup = 6;
+    public const byte LolliAdaptive = 1;
+    public const byte LolliDeep = 2;
+    public const byte LolliComfort = 3;
+    public const byte LolliWind = 4;
+    public const byte LolliNoiseOff = 6;
+
+    /// <summary>Lolli Pro 5: per-trigger touch assignment, query <c>[trigger]</c> → <c>[trigger][func][sub?]</c>; set <c>[trigger][func][sub?]</c>.</summary>
+    public static IReadOnlyList<int> LolliTapTriggers { get; } = [1, 2, 3, 4, 8, 9];
+
+    /// <summary>Lolli Pro 5: touch functions 1–7 (previous, next, volume up/down, noise, scene, voice assistant).</summary>
+    public static IReadOnlyList<int> LolliTapFunctions { get; } = [1, 2, 3, 4, 5, 6, 7];
+
+    /// <summary>Lolli Pro 5: HD/LDAC codec query/set <c>[group][value][...]</c>; 0 = off, 2 = 96 kHz, 4 = 44.1/48 kHz.</summary>
+    public const byte QueryHdCodec = 0x91;
+    public const byte SetHdCodec = 0x92;
+
+    /// <summary>Lolli Pro 5: pressure sensitivity query/set <c>[type][value][...]</c>.</summary>
+    public const byte QuerySensitivity = 0xFD;
+    public const byte SetSensitivity = 0xFE;
+
+    /// <summary>Lolli Pro 5: prompt volume query/set <c>[0..15]</c>.</summary>
+    public const byte QueryPromptVolume = 0x05;
+    public const byte SetPromptVolume = 0x06;
+
+    /// <summary>
+    /// Lolli Pro 5 custom EQ: <c>0x43</c> reads the 4-band curve, <c>0x44</c> writes one band
+    /// <c>[bandIndex, 0x00, frequencyBE16, gainCode, qCode]</c> answered with <c>[0x01]</c>.
+    /// </summary>
+    public const byte QueryCustomEq = 0x43;
+    public const byte SetCustomEq = 0x44;
+
+    /// <summary>Lolli Pro 5 custom EQ: 4 bands, gain 2*dB+6 (−3..+3 dB → 0..12), Q*10 (0.7..2.0 → 7..20).</summary>
+    public const int LolliCustomEqMinGainCode = 0;
+    public const int LolliCustomEqMaxGainCode = 12;
+    public const int LolliCustomEqMinQCode = 7;
+    public const int LolliCustomEqMaxQCode = 20;
+    public static IReadOnlyList<int> LolliCustomEqBandFrequencies { get; } = [60, 1000, 4000, 6000];
+
+    /// <summary>Lolli Pro 5 power-off timer choices (minutes).</summary>
+    public static IReadOnlyList<int> LolliPowerOffMinutes { get; } = [0, 10, 20, 30, 60, 90];
 }

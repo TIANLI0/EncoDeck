@@ -1398,4 +1398,29 @@ Afterwards Windows lists two entries with the same name (one is the other earbud
   <data name="Qcy_PromptVolume_Low" xml:space="preserve"><value>Low</value></data>
   <data name="Qcy_PromptVolume_Medium" xml:space="preserve"><value>Medium</value></data>
   <data name="Qcy_PromptVolume_High" xml:space="preserve"><value>High</value></data>
+  <data name="Edifier_Lolli_AncAdaptive" xml:space="preserve"><value>Adaptive</value></data>
+  <data name="Edifier_Lolli_Eq_Pure" xml:space="preserve"><value>Pure</value></data>
+  <data name="Edifier_Lolli_Eq_Dynamic" xml:space="preserve"><value>Dynamic</value></data>
+  <data name="Edifier_Lolli_Eq_Vocal" xml:space="preserve"><value>Vocal</value></data>
+  <data name="Edifier_Lolli_Eq_Bass" xml:space="preserve"><value>Deep bass</value></data>
+  <data name="Edifier_Lolli_Eq_Audiophile" xml:space="preserve"><value>Audiophile</value></data>
+  <data name="Edifier_Lolli_Func_1" xml:space="preserve"><value>Previous track</value></data>
+  <data name="Edifier_Lolli_Func_2" xml:space="preserve"><value>Next track</value></data>
+  <data name="Edifier_Lolli_Func_3" xml:space="preserve"><value>Volume up</value></data>
+  <data name="Edifier_Lolli_Func_4" xml:space="preserve"><value>Volume down</value></data>
+  <data name="Edifier_Lolli_Func_5" xml:space="preserve"><value>Noise control</value></data>
+  <data name="Edifier_Lolli_Func_6" xml:space="preserve"><value>Scene mode</value></data>
+  <data name="Edifier_Lolli_Func_7" xml:space="preserve"><value>Voice assistant</value></data>
+  <data name="Edifier_Lolli_Wear" xml:space="preserve"><value>Wear detection</value></data>
+  <data name="Edifier_Lolli_Wear_Off" xml:space="preserve"><value>Auto play/pause off</value></data>
+  <data name="Edifier_Lolli_Wear_Play" xml:space="preserve"><value>Pause when removed, resume when worn</value></data>
+  <data name="Edifier_Lolli_Wear_NoAction" xml:space="preserve"><value>Pause when removed, no action when worn</value></data>
+  <data name="Edifier_Lolli_Wear_Description" xml:space="preserve"><value>Auto play/pause behaviour when taking the earbuds out or putting them in.</value></data>
+  <data name="Edifier_Lolli_HdCodec" xml:space="preserve"><value>LDAC quality</value></data>
+  <data name="Edifier_Lolli_Hd_96k" xml:space="preserve"><value>96 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_48k" xml:space="preserve"><value>44.1 / 48 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_Off" xml:space="preserve"><value>LDAC off</value></data>
+  <data name="Edifier_Lolli_Hd_Description" xml:space="preserve"><value>Switching LDAC may briefly disconnect and reconnect the earbuds.</value></data>
+  <data name="Edifier_Lolli_Sensitivity" xml:space="preserve"><value>Pressure sensitivity</value></data>
+  <data name="Edifier_Lolli_Sensitivity_Description" xml:space="preserve"><value>Adjust how sensitive the stem pressure sensor is.</value></data>
 </root>

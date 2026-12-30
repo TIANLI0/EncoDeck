@@ -1398,4 +1398,29 @@
   <data name="Qcy_PromptVolume_Low" xml:space="preserve"><value>较小</value></data>
   <data name="Qcy_PromptVolume_Medium" xml:space="preserve"><value>中等</value></data>
   <data name="Qcy_PromptVolume_High" xml:space="preserve"><value>较大</value></data>
+  <data name="Edifier_Lolli_AncAdaptive" xml:space="preserve"><value>自适应降噪</value></data>
+  <data name="Edifier_Lolli_Eq_Pure" xml:space="preserve"><value>纯正</value></data>
+  <data name="Edifier_Lolli_Eq_Dynamic" xml:space="preserve"><value>动感</value></data>
+  <data name="Edifier_Lolli_Eq_Vocal" xml:space="preserve"><value>人声</value></data>
+  <data name="Edifier_Lolli_Eq_Bass" xml:space="preserve"><value>重低音</value></data>
+  <data name="Edifier_Lolli_Eq_Audiophile" xml:space="preserve"><value>发烧友</value></data>
+  <data name="Edifier_Lolli_Func_1" xml:space="preserve"><value>上一曲</value></data>
+  <data name="Edifier_Lolli_Func_2" xml:space="preserve"><value>下一曲</value></data>
+  <data name="Edifier_Lolli_Func_3" xml:space="preserve"><value>音量加</value></data>
+  <data name="Edifier_Lolli_Func_4" xml:space="preserve"><value>音量减</value></data>
+  <data name="Edifier_Lolli_Func_5" xml:space="preserve"><value>降噪模式</value></data>
+  <data name="Edifier_Lolli_Func_6" xml:space="preserve"><value>场景模式</value></data>
+  <data name="Edifier_Lolli_Func_7" xml:space="preserve"><value>唤醒语音助手</value></data>
+  <data name="Edifier_Lolli_Wear" xml:space="preserve"><value>佩戴检测</value></data>
+  <data name="Edifier_Lolli_Wear_Off" xml:space="preserve"><value>关闭自动播放暂停</value></data>
+  <data name="Edifier_Lolli_Wear_Play" xml:space="preserve"><value>摘下暂停，戴上播放</value></data>
+  <data name="Edifier_Lolli_Wear_NoAction" xml:space="preserve"><value>摘下暂停，戴上无动作</value></data>
+  <data name="Edifier_Lolli_Wear_Description" xml:space="preserve"><value>设置摘下或戴上耳机时的自动播放暂停行为。</value></data>
+  <data name="Edifier_Lolli_HdCodec" xml:space="preserve"><value>LDAC 音质</value></data>
+  <data name="Edifier_Lolli_Hd_96k" xml:space="preserve"><value>96 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_48k" xml:space="preserve"><value>44.1 / 48 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_Off" xml:space="preserve"><value>关闭 LDAC</value></data>
+  <data name="Edifier_Lolli_Hd_Description" xml:space="preserve"><value>切换 LDAC 时耳机可能短暂断开后自动重连。</value></data>
+  <data name="Edifier_Lolli_Sensitivity" xml:space="preserve"><value>压感灵敏度</value></data>
+  <data name="Edifier_Lolli_Sensitivity_Description" xml:space="preserve"><value>调整耳机柄按压的灵敏度。</value></data>
 </root>
