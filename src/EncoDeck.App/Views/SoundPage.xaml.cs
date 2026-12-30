@@ -25,7 +25,7 @@ public sealed partial class SoundPage : Page
 
     private readonly List<(EqualizerPresetViewModel Preset, RadioButton Button)> _buttons = [];
     private readonly List<(int Id, RadioButton Button)> _customButtons = [];
-    private readonly List<(Slider Slider, TextBlock Value)> _bands = [];
+    private readonly List<BandEditorRow> _bands = [];
     private readonly List<(SpatialAudioMode Mode, RadioButton Button)> _spatialButtons = [];
     private readonly List<(Slider Slider, TextBlock Value)> _sonyBands = [];
     private Debouncer? _bandWrite;
@@ -36,6 +36,7 @@ public sealed partial class SoundPage : Page
     private string _bandLayout = string.Empty;
     private string _bandPresetSignature = string.Empty;
     private int _gainScale = 1;
+    private int _gainOffset;
     private bool _syncing;
     private bool _dialogOpen;
     private string _spatialSignature = string.Empty;
@@ -413,8 +414,10 @@ public sealed partial class SoundPage : Page
             CustomHost.Children.Clear();
             foreach (var preset in presets)
             {
-                // Xiaomi's single custom curve and fixed device curves usually have no stored name.
-                string name = preset.Name.Length == 0 ? Loc.Get("Eq_DeviceCustom") : preset.Name;
+                // Xiaomi's single custom curve and fixed device curves usually have no stored name;
+                // '@' marks a localized resource key supplied by the protocol layer.
+                string name = preset.Name.StartsWith('@') ? Loc.Get(preset.Name[1..])
+                    : preset.Name.Length == 0 ? Loc.Get("Eq_DeviceCustom") : preset.Name;
                 var button = new RadioButton { Content = name, Tag = preset.Id, GroupName = "DeviceEq" };
                 button.Click += OnCustomClick;
                 _customButtons.Add((preset.Id, button));
@@ -439,12 +442,15 @@ public sealed partial class SoundPage : Page
         SyncBandPresets(bandPresets, selected, ready && !busy);
 
         int min = spec?.MinGain ?? band!.MinGain, max = spec?.MaxGain ?? band!.MaxGain, scale = spec is null ? band!.GainScale : 1;
-        string layout = $"{string.Join(',', selected.Bands.Select(b => b.FrequencyHz))}/{min}/{max}/{scale}";
+        int offset = band?.GainOffset ?? 0;
+        string ranges = band?.BandRanges is { } list ? string.Join(',', list.Select(r => $"{r.MinHz}-{r.MaxHz}")) : "";
+        string layout = $"{string.Join(',', selected.Bands.Select(b => b.FrequencyHz))}/{min}/{max}/{scale}/{offset}|{ranges}|{band?.MinQ}/{band?.MaxQ}/{band?.QScale}";
         if (_bandLayout != layout)
         {
             _bandLayout = layout;
             _gainScale = scale;
-            BuildBands(selected, min, max);
+            _gainOffset = offset;
+            BuildBands(selected, min, max, band);
         }
         if (_editorPresetId != selected.Id)
         {
@@ -454,13 +460,31 @@ public sealed partial class SoundPage : Page
         // Never move a slider the user is still dragging, nor while its write and read-back are in flight.
         if (_bandWrite?.IsPending != true && !f.IsPending("custom-eq"))
         {
+            int qScale = band?.QScale ?? 10;
             for (int i = 0; i < _bands.Count && i < selected.Bands.Count; i++)
             {
-                _bands[i].Slider.Value = selected.Bands[i].Gain;
-                _bands[i].Value.Text = FormatGain(selected.Bands[i].Gain, _gainScale);
+                var row = _bands[i];
+                var data = selected.Bands[i];
+                row.GainSlider.Value = data.Gain;
+                row.GainValue.Text = FormatGain(data.Gain, _gainScale, _gainOffset);
+                if (row.FreqSlider is not null && row.FreqValue is not null)
+                {
+                    row.FreqSlider.Value = data.FrequencyHz;
+                    row.FreqValue.Text = $"{data.FrequencyHz} Hz";
+                }
+                if (row.QSlider is not null && row.QValue is not null)
+                {
+                    row.QSlider.Value = data.Q;
+                    row.QValue.Text = FormatQ(data.Q, qScale);
+                }
             }
         }
-        foreach (var (slider, _) in _bands) slider.IsEnabled = ready;
+        foreach (var row in _bands)
+        {
+            row.GainSlider.IsEnabled = ready;
+            if (row.FreqSlider is not null) row.FreqSlider.IsEnabled = ready;
+            if (row.QSlider is not null) row.QSlider.IsEnabled = ready;
+        }
         RenameButton.IsEnabled = ready && !busy;
         DeleteButton.IsEnabled = ready && !busy;
     }
@@ -482,11 +506,13 @@ public sealed partial class SoundPage : Page
         BandPresetBox.IsEnabled = enabled;
     }
 
-    private void BuildBands(CustomEqualizer preset, int min, int max)
+    private void BuildBands(CustomEqualizer preset, int min, int max, BandEqualizerSpec? spec)
     {
         _bands.Clear();
         BandHost.Children.Clear();
         BandHost.ColumnDefinitions.Clear();
+        var ranges = spec?.BandRanges;
+        bool adjustableQ = spec is { MaxQ: > 0 } q && q.MaxQ > q.MinQ;
         for (int i = 0; i < preset.Bands.Count; i++)
         {
             BandHost.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -504,13 +530,66 @@ public sealed partial class SoundPage : Page
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Tag = i,
             };
+            slider.Value = Math.Clamp(preset.Bands[i].Gain, min, max);
+            value.Text = FormatGain(preset.Bands[i].Gain, _gainScale, _gainOffset);
             slider.ValueChanged += OnBandChanged;
             column.Children.Add(value);
             column.Children.Add(slider);
-            column.Children.Add(new TextBlock { Text = FormatFrequency(preset.Bands[i].FrequencyHz), HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["SecondaryTextStyle"] });
+
+            Slider? freqSlider = null;
+            TextBlock? freqValue = null;
+            if (ranges is not null && i < ranges.Count)
+            {
+                var range = ranges[i];
+                freqValue = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["SecondaryTextStyle"] };
+                freqSlider = new Slider
+                {
+                    Minimum = range.MinHz,
+                    Maximum = range.MaxHz,
+                    StepFrequency = 1,
+                    TickPlacement = TickPlacement.None,
+                    MinWidth = 84,
+                    Width = 100,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Tag = i,
+                };
+                column.Children.Add(freqValue);
+                column.Children.Add(freqSlider);
+                freqSlider.Value = Math.Clamp(preset.Bands[i].FrequencyHz, range.MinHz, range.MaxHz);
+                freqValue.Text = $"{preset.Bands[i].FrequencyHz} Hz";
+                freqSlider.ValueChanged += OnBandFreqChanged;
+            }
+            else
+            {
+                column.Children.Add(new TextBlock { Text = FormatFrequency(preset.Bands[i].FrequencyHz), HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["SecondaryTextStyle"] });
+            }
+
+            Slider? qSlider = null;
+            TextBlock? qValue = null;
+            if (adjustableQ)
+            {
+                qValue = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, Style = (Style)Application.Current.Resources["SecondaryTextStyle"] };
+                qSlider = new Slider
+                {
+                    Minimum = spec!.MinQ,
+                    Maximum = spec.MaxQ,
+                    StepFrequency = 1,
+                    TickPlacement = TickPlacement.None,
+                    MinWidth = 84,
+                    Width = 100,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Tag = i,
+                };
+                column.Children.Add(qValue);
+                column.Children.Add(qSlider);
+                qSlider.Value = Math.Clamp(preset.Bands[i].Q, spec.MinQ, spec.MaxQ);
+                qValue.Text = FormatQ(preset.Bands[i].Q, spec.QScale);
+                qSlider.ValueChanged += OnBandQChanged;
+            }
+
             Grid.SetColumn(column, i);
             BandHost.Children.Add(column);
-            _bands.Add((slider, value));
+            _bands.Add(new BandEditorRow(slider, value, freqSlider, freqValue, qSlider, qValue));
         }
     }
 
@@ -697,8 +776,27 @@ public sealed partial class SoundPage : Page
 
     private void OnBandChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (_syncing || !IsLoaded || sender is not Slider { Tag: int index }) return;
-        _bands[index].Value.Text = FormatGain((int)Math.Round(e.NewValue), _gainScale);
+        if (_syncing || !IsLoaded || sender is not Slider { Tag: int index } || index >= _bands.Count) return;
+        _bands[index].GainValue.Text = FormatGain((int)Math.Round(e.NewValue), _gainScale, _gainOffset);
+        QueueBandWrite();
+    }
+
+    private void OnBandFreqChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncing || !IsLoaded || sender is not Slider { Tag: int index } || index >= _bands.Count) return;
+        if (_bands[index].FreqValue is { } label) label.Text = $"{(int)Math.Round(e.NewValue)} Hz";
+        QueueBandWrite();
+    }
+
+    private void OnBandQChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_syncing || !IsLoaded || sender is not Slider { Tag: int index } || index >= _bands.Count) return;
+        if (_bands[index].QValue is { } label) label.Text = FormatQ((int)Math.Round(e.NewValue), Features.BandEqualizer?.QScale ?? 10);
+        QueueBandWrite();
+    }
+
+    private void QueueBandWrite()
+    {
         _bandWrite ??= new Debouncer(DispatcherQueue, BandDebounce, SaveBandsAsync);
         _bandWrite.Restart();
     }
@@ -716,7 +814,12 @@ public sealed partial class SoundPage : Page
     private async Task SaveBandsAsync(bool refresh)
     {
         if (Features.SelectedCustomEqualizer is not { } preset) return;
-        var bands = preset.Bands.Select((b, i) => b with { Gain = i < _bands.Count ? (int)Math.Round(_bands[i].Slider.Value) : b.Gain }).ToArray();
+        var bands = preset.Bands.Select((b, i) => i < _bands.Count ? b with
+        {
+            FrequencyHz = _bands[i].FreqSlider is { } freq ? (int)Math.Round(freq.Value) : b.FrequencyHz,
+            Gain = (int)Math.Round(_bands[i].GainSlider.Value),
+            Q = _bands[i].QSlider is { } q ? (int)Math.Round(q.Value) : b.Q,
+        } : b).ToArray();
         await Features.SaveCustomEqualizerAsync(preset with { Bands = bands });
         if (refresh) Sync();
     }
@@ -820,11 +923,18 @@ public sealed partial class SoundPage : Page
 
     /// <summary>Gain in steps of 1 / <paramref name="scale"/> dB (OPPO whole dB, other brands 0.1 dB).</summary>
     /// <summary>Formats a gain given in 1 / <paramref name="scale"/> dB steps (1 = whole dB).</summary>
-    private static string FormatGain(int gain, int scale = 1) => scale == 1
+    private static string FormatGain(int gain, int scale = 1, int offset = 0) => scale == 1
         ? gain > 0 ? $"+{gain}" : gain.ToString()
-        : (gain / (double)scale).ToString("+0.0;-0.0;0", System.Globalization.CultureInfo.CurrentCulture);
+        : ((gain - offset) / (double)scale).ToString("+0.0;-0.0;0", System.Globalization.CultureInfo.CurrentCulture);
 
     private static string FormatFrequency(int hz) => hz >= 1000 ? $"{hz / 1000.0:0.#}k" : hz.ToString();
+
+    private static string FormatQ(int q, int scale = 10) => $"Q {(q / (double)scale).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture)}";
+
+    private sealed record BandEditorRow(
+        Slider GainSlider, TextBlock GainValue,
+        Slider? FreqSlider, TextBlock? FreqValue,
+        Slider? QSlider, TextBlock? QValue);
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 }

@@ -412,6 +412,27 @@ Free4 标准版 / 丹拿版的支持范围见 [设备兼容性](COMPATIBILITY.md
 
 **实现边界：** 仅匹配带品牌前缀的完整型号。按实测握手长度和状态结构校验，不回退到 BES 或 TWS。仅接受 1–100 的单字节电量。标准 SPP（COM3）的 `BE 01 D0 01 00 6F` 不是此通道的电量应答。两个降噪模式末字节均为 `06`，不能据此推断支持调节档位或关闭降噪。
 
+### 14.2 EDIFIER Lolli Pro 5（`edifier-479`）
+
+**[贡献者实测]** 2026-12-29/30，Windows 11 x64 真机逐项写入与独立回读、选项恢复；并与该型号 Android 端 SPP 收发帧对照 **[Android 实测]**。选项表参考 [EDIFIER-Control-MIUIX](https://github.com/YutaYutaSuki/EDIFIER-Control-MIUIX)（MIT）的 `Tables.kt`。下表不含设备地址等个人信息。
+
+| 发现 | 证据 |
+|---|---|
+| 私有 RFCOMM 服务 `EDF00000-EDFE-DFED-FEDF-EDFEDFEDFEDF`；BES v2 帧 `AA EC cmd lenHi lenLo payload sum8`，应答头 `BB EC` / `CC EC`，校验为字节和取低 8 位；本型号 payload 为**明文**，不异或 `0xA5` | [贡献者实测] [Android 实测] |
+| 查询 `0xF2` 返回 TWS 电量（左 / 右 / 盒）；`0xD8` 返回 27 字节能力/状态表，`0xC9` 返回型号名 | [贡献者实测] [Android 实测] [社区] |
+| 降噪槽位 `0x2E`（46）：`0xCC` 上报 `[2E][mode]` 或 `[2E][05][level]`；mode 1 自适应 / 2 深度 / 3 舒适 / 4 防风 / 6 关，5 为通透 | [贡献者实测] [Android 实测] |
+| 环境声档位 −3～+3 编码为 `3..9`（`level = 档位 + 3`）；切入通透必须发 2 字节 `C1 [2E 05]`，已在通透内调档才发 3 字节 `C1 [2E 05 level]`；其他模式发 `C1 [2E mode]` | [贡献者实测] [Android 实测] |
+| 降噪切换后以 `0xCC` 轮询确认（400 ms 超时、100 ms 间隔，一回包即确认），成功后留 250 ms 余量；语音提示等待仅用于耳机按键触发的变化 | [贡献者实测] |
+| EQ 组 56：`0xD5` 回读 `[0..4]`；`0xC4 [0..3]` 为 4 档固定预设（0 纯正 / 1 动感 / 2 人声 / 3 重低音），`0xC4 04` 选择第 5 档「发烧友」，即自定义曲线本身；`0xD5` 回读 `04` 表示自定义档位生效，不区分曲线名 | [贡献者实测] [Android 实测] [社区] |
+| 自定义曲线查询 `0x43` 应答 36 字节：`0B 04` + 4 段 × `[段号, 0x02, freqBE16, gain, Q]` + 尾部 4 字节 + UTF-8 名称；写入 `0x44` 单段 6 字节 `[段号, 0x00, freqBE16, gain, Q]`，ACK `BB EC 44 00 01 01 <sum8>` | [贡献者实测] [Android 实测] |
+| 4 段频段范围固定为段 0 `20–200 Hz`、段 1 `201–2000 Hz`、段 2 `2001–4000 Hz`、段 3 `4001–6000 Hz`（默认 60 / 1000 / 4000 / 6000 Hz）；频率为直接大端 Hz；`0x44` 每帧只写一段且必须整段携带 freq + gain + Q | [贡献者实测] [Android 实测] |
+| 增益 `gain = 2 × dB + 6`，`0x00..0x0C` ↔ −3～+3 dB（0.5 dB 步长，0 dB = `0x06`）；Q `Q_code = round(Q × 10)`，`0x07..0x14` ↔ 0.7～2.0；编辑曲线前需确保处于档位 4（`0xC4 04` + `0xD5` 回读），写入后整条 `0x43` 回读比对 | [贡献者实测] [Android 实测] |
+| 场景 `0x08` → `[场景][06]`（0 音乐 / 1 游戏 / 2 空间音效），写入 `0x09 [场景][06]`；提示音量 `0x05` / `0x06 [0..15]`；定时关机 `0xD3` 查询、`0xD1 [hi][lo]` 设置、`0xD2` 关闭（0 / 10 / 20 / 30 / 60 / 90 分钟） | [贡献者实测] |
+| 触控手势按触发位查询 `0xF0 [trigger]` → `[trigger][func][sub?]`、设置 `0xF1` 同形；触发位 1 / 2 / 3 / 4 / 8 / 9 对应左右耳双击 / 三击 / 长按，功能 1–7；压感灵敏度 `0xFD` / `0xFE [type][value]`（0–15）；佩戴检测 `0xFB` / `0xFC [type][0..2]`（关 / 播放 / 无动作） | [贡献者实测] |
+| 音质 `0x91` / `0x92 [group][value]`：0 关 / 2 96 kHz / 4 44.1·48 kHz（仅耳机端选项）；每次切换都会重启耳机射频，回读通道随之断开，以 `0x92` 应答确认并重连后复读 | [贡献者实测] |
+| Windows 仅在 BlueCaster 接管唯一蓝牙适配器时需改走其 RFCOMM 命名管道；这是宿主侧通道差异，耳机协议不变 | [贡献者实测] |
+| `0x43` 尾部 4 字节、曲线名称写入与 `0x44` 第 2 字节写 0 / 回读 2 的语义未解，不影响 4 段参数编辑 | [推测] |
+
 ## 15. 索尼 MDR 与 AKG（独立于 OPPO）
 
 来源：[SonyHeadphonesClient `4061cf3`](https://github.com/mos9527/SonyHeadphonesClient/tree/4061cf353fd0044e559e9a1f1b7f2faa334d09c6)（libmdr 协议定义及 WH-1000XM3 4.5.2、WF-1000XM5 6.1.0、WF-LC900 2.0.3 真机抓包）、[SonyPods `3f701ff`](https://github.com/Mercury000/SonyPods/tree/3f701ff8f9b30c6909b9dbe8d99248f20d55560e)（GATT 特征 UUID）、[akg_earbud_control `184d2e2`](https://github.com/tthayer/akg_earbud_control/tree/184d2e21542d0f419e4d5789cc555e5c41c9863e)（N400NC 真机记录）、[jbl-control `a276b85`](https://github.com/AhmadRun/jbl-control/tree/a276b8561c15fc5a3effa76cb75500847219d750)（同一 GATT 服务的交叉核对）、[Raito `5804b65`](https://github.com/kalicyh/Raito/tree/5804b657e7d6aa5fcd17d33a3c6f13ce4602086a)（N9 Hybrid 真机记录）。除 WH-1000XM5 固件 2.5.1（见 15.1 末条）外，本项目均未在 Windows 真机上验证。

@@ -29,6 +29,17 @@ public sealed class EdifierDeviceController : BrandControllerBase
     /// <summary>The W860NB PRO plays a ~1.9 s voice prompt after a noise change and ignores requests meanwhile (HyperEars).</summary>
     private static readonly TimeSpan PromptRetryDelay = TimeSpan.FromSeconds(2);
 
+    /// <summary>
+    /// Lolli Pro 5 read-back polling: its mode-change prompt leaves <c>0xCC</c> unanswered for ~2.0–2.2 s,
+    /// then it answers within ~20 ms. Short polls confirm as soon as it is ready instead of sleeping a fixed 2 s.
+    /// </summary>
+    private static readonly TimeSpan NoisePollTimeout = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan NoisePollInterval = TimeSpan.FromMilliseconds(100);
+    private const int NoisePollAttempts = 10;
+
+    /// <summary>Margin after a Lolli Pro 5 noise read-back already confirmed that its prompt is over.</summary>
+    private static readonly TimeSpan LolliNoiseMargin = TimeSpan.FromMilliseconds(250);
+
     /// <summary>Detail of a scene the headset refused: it sent a <see cref="EdifierConstants.StateNotice"/> instead of the echo and kept its scene.</summary>
     public const string SceneUnavailableDetail = "scene-unavailable";
 
@@ -64,6 +75,13 @@ public sealed class EdifierDeviceController : BrandControllerBase
 
     /// <summary>Second <c>0x08</c> byte of the W830NB scene report (06 in every recording), echoed on writes.</summary>
     private byte _sceneExtra = 6;
+
+    // Lolli Pro 5: group/type and trailing bytes reported by each setting, echoed on writes.
+    private byte _wearGroup = 1;
+    private byte _hdGroup = 0x0C;
+    private byte[] _hdTail = [];
+    private byte _sensType = 2;
+    private byte[] _sensTail = [];
 
     public EdifierDeviceController(IDuplexByteChannel channel, ControllerContext context, EdifierProfile? profile = null)
         : base(channel, context)
@@ -177,8 +195,16 @@ public sealed class EdifierDeviceController : BrandControllerBase
     {
         var features = Spec.Features;
         if (features.HasFlag(EdifierFeatures.KeyControl)) await QueryAsync(EdifierConstants.QueryKeyControl, [EdifierConstants.KeyControlSlot], ct).ConfigureAwait(false);
+        if (features.HasFlag(EdifierFeatures.TapMapping))
+        {
+            foreach (int trigger in EdifierConstants.LolliTapTriggers)
+                await QueryAsync(EdifierConstants.QueryKeyControl, [(byte)trigger], ct).ConfigureAwait(false);
+        }
         if (features.HasFlag(EdifierFeatures.SoundEffect)) await QueryAsync(EdifierConstants.QuerySoundEffect, [], ct).ConfigureAwait(false);
-        if (features.HasFlag(EdifierFeatures.InEarSwitch)) await QueryAsync(EdifierConstants.QueryInEarSwitch, [], ct).ConfigureAwait(false);
+        if (features.HasFlag(EdifierFeatures.InEarSwitch) || features.HasFlag(EdifierFeatures.WearMode))
+            await QueryAsync(EdifierConstants.QueryInEarSwitch, [], ct).ConfigureAwait(false);
+        if (features.HasFlag(EdifierFeatures.PromptVolume)) await QueryAsync(EdifierConstants.QueryPromptVolume, [], ct).ConfigureAwait(false);
+        if (features.HasFlag(EdifierFeatures.CustomEq)) await QueryAsync(EdifierConstants.QueryCustomEq, [], ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -193,6 +219,8 @@ public sealed class EdifierDeviceController : BrandControllerBase
             var features = Spec.Features;
             if (features.HasFlag(EdifierFeatures.GameMode) || features.HasFlag(EdifierFeatures.SceneMode)) await QueryAsync(EdifierConstants.QueryGameMode, [], ct).ConfigureAwait(false);
             if (features.HasFlag(EdifierFeatures.PowerOffTimer)) await QueryAsync(EdifierConstants.QueryPowerOffTimer, [], ct).ConfigureAwait(false);
+            if (features.HasFlag(EdifierFeatures.HdCodec)) await QueryAsync(EdifierConstants.QueryHdCodec, [], ct).ConfigureAwait(false);
+            if (features.HasFlag(EdifierFeatures.Sensitivity)) await QueryAsync(EdifierConstants.QuerySensitivity, [], ct).ConfigureAwait(false);
         }
         finally
         {
@@ -298,6 +326,10 @@ public sealed class EdifierDeviceController : BrandControllerBase
         bool battery = await RefreshBatteryAsync(cancellationToken).ConfigureAwait(false);
         bool noise = CanQueryNoise && await RefreshNoiseAsync(cancellationToken).ConfigureAwait(false) is not null;
         if (Has(EdifierFeatures.GameMode) || Has(EdifierFeatures.SceneMode)) await QueryAsync(EdifierConstants.QueryGameMode, [], cancellationToken).ConfigureAwait(false);
+        if (Has(EdifierFeatures.PowerOffTimer)) await QueryAsync(EdifierConstants.QueryPowerOffTimer, [], cancellationToken).ConfigureAwait(false);
+        if (Has(EdifierFeatures.HdCodec)) await QueryAsync(EdifierConstants.QueryHdCodec, [], cancellationToken).ConfigureAwait(false);
+        if (Has(EdifierFeatures.Sensitivity)) await QueryAsync(EdifierConstants.QuerySensitivity, [], cancellationToken).ConfigureAwait(false);
+        if (Has(EdifierFeatures.CustomEq)) await QueryAsync(EdifierConstants.QueryCustomEq, [], cancellationToken).ConfigureAwait(false);
         bool noiseExpected = CanQueryNoise && (Spec.StaticNoise && !IsTws || Has(EdifierFeatures.Noise));
         return battery && (noise || !noiseExpected) ? CommandResult.Ok : new CommandResult(CommandStatus.Timeout, "Device did not answer every query.");
     }
@@ -309,15 +341,23 @@ public sealed class EdifierDeviceController : BrandControllerBase
             return NotSupported("Experimental noise control is disabled or has not been confirmed.");
         if (profile.NoiseControlOptions.Count == 0) return NotSupported("Noise control has not been confirmed by this device.");
         int ambientLevel;
-        lock (_gate) ambientLevel = _ambientLevel;
-        if (!profile.NoiseControlOptions.Any(o => o.Matches(target))
-            || EdifierSettings.EncodeNoise(Spec.Anc, target, Has(EdifierFeatures.AmbientLevel), ambientLevel) is not { } payload)
+        bool currentlyAmbient;
+        lock (_gate)
+        {
+            ambientLevel = _ambientLevel;
+            currentlyAmbient = Store.Current.NoiseControl?.Value.Mode == NoiseControlMode.Transparency;
+        }
+        bool offered = profile.NoiseControlOptions.Any(o => o.Matches(target))
+            || target.LevelId is null && profile.NoiseControlOptions.Any(o => o.Mode == target.Mode);
+        if (!offered
+            || EdifierSettings.EncodeNoise(Spec.Anc, target, Has(EdifierFeatures.AmbientLevel), ambientLevel, currentlyAmbient) is not { } payload)
         {
             return NotSupported($"Noise mode {target.Mode}/{target.LevelId}");
         }
         if (Closed.IsCompleted) return CommandResult.NotConnected;
         return await AfterVoicePromptAsync(p => p.Noise, () => Store.Current.NoiseControl?.Value is not { } shown || AnnouncesNoise(shown, target),
-            ct => WriteNoiseAsync(target, payload, ct), cancellationToken).ConfigureAwait(false);
+            ct => WriteNoiseAsync(target, payload, ct), cancellationToken,
+            Spec.Anc == EdifierAnc.SlotLolliPro5 ? LolliNoiseMargin : null).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -333,15 +373,34 @@ public sealed class EdifierDeviceController : BrandControllerBase
         {
             var ack = await RequestAsync(EdifierConstants.SetNoiseMode, payload, ct).ConfigureAwait(false);
             // Even without an ack the write may have landed: trust a matching read-back.
-            var actual = await RefreshNoiseAsync(ct).ConfigureAwait(false);
+            if (Spec.Anc == EdifierAnc.SlotLolliPro5)
+            {
+                var actual = await RefreshNoiseAsyncPolled(ct).ConfigureAwait(false);
+                if (actual is null) return new CommandResult(CommandStatus.Timeout, ack is null ? PendingKeys.NoiseControl : "Read-back");
+                // Entering ambient sends [2E 05]; a requested level is a second, immediate gain write.
+                if (target.Mode == NoiseControlMode.Transparency && payload.Length == 2 && target.LevelId is not null
+                    && !EdifierSettings.Satisfies(actual, target))
+                {
+                    if (!EdifierSettings.TryParseAmbientLevelId(target.LevelId, out int ambient))
+                        return new CommandResult(CommandStatus.Rejected, "Invalid ambient level.");
+                    byte[] gain = [EdifierConstants.AncSlotLolliPro5, EdifierConstants.LolliAmbient,
+                        (byte)(ambient + EdifierConstants.AmbientLevelOffset)];
+                    await RequestAsync(EdifierConstants.SetNoiseMode, gain, ct).ConfigureAwait(false);
+                    actual = await RefreshNoiseAsyncPolled(ct).ConfigureAwait(false);
+                }
+                return actual is not null && EdifierSettings.Satisfies(actual, target)
+                    ? CommandResult.Ok
+                    : new CommandResult(ack is null ? CommandStatus.Timeout : CommandStatus.Rejected, "Device reports a different noise mode.");
+            }
+            var legacy = await RefreshNoiseAsync(ct).ConfigureAwait(false);
             // Over-ear BES headsets announce the new mode; the W830NB is given the same grace as the W860NB PRO.
-            if (actual is null && Spec.Anc is EdifierAnc.SlotW860 or EdifierAnc.SlotW830)
+            if (legacy is null && Spec.Anc is EdifierAnc.SlotW860 or EdifierAnc.SlotW830)
             {
                 await Task.Delay(PromptRetryDelay, Context.Time, ct).ConfigureAwait(false);
-                actual = await RefreshNoiseAsync(ct).ConfigureAwait(false);
+                legacy = await RefreshNoiseAsync(ct).ConfigureAwait(false);
             }
-            if (actual is null) return new CommandResult(CommandStatus.Timeout, ack is null ? PendingKeys.NoiseControl : "Read-back");
-            return EdifierSettings.Satisfies(actual, target)
+            if (legacy is null) return new CommandResult(CommandStatus.Timeout, ack is null ? PendingKeys.NoiseControl : "Read-back");
+            return EdifierSettings.Satisfies(legacy, target)
                 ? CommandResult.Ok
                 : new CommandResult(ack is null ? CommandStatus.Timeout : CommandStatus.Rejected, "Device reports a different noise mode.");
         }, cancellationToken, s => s with { NoiseControl = Observed.From(target, Now, StateSource.Optimistic) });
@@ -361,24 +420,38 @@ public sealed class EdifierDeviceController : BrandControllerBase
         };
     }
 
-    /// <summary>Button control: which noise modes the physical button cycles (one of the official masks).</summary>
+    /// <summary>Button control: legacy noise-cycle mask, or Lolli Pro 5's per-trigger touch function.</summary>
     public override Task<CommandResult> SetKeyFunctionAsync(KeyFunction assignment, CancellationToken cancellationToken = default)
     {
-        if (!CurrentProfile.Offers(EdifierFeatures.KeyControl)
-            || !EdifierSettings.KeyControlSlot.Matches(assignment)
-            || !EdifierConstants.KeyControlMasks.Contains(assignment.Function))
+        var profile = CurrentProfile;
+        if (profile.Offers(EdifierFeatures.TapMapping)
+            && EdifierSettings.LolliPro5TapSlots.Any(slot => slot.Matches(assignment))
+            && EdifierConstants.LolliTapFunctions.Contains(assignment.Function))
         {
-            return Task.FromResult(NotSupported("This button setting"));
+            byte trigger = (byte)assignment.Button;
+            byte function = (byte)assignment.Function;
+            return WriteSettingAsync(PendingKeys.KeyFunction, EdifierConstants.SetKeyControl, [trigger, function],
+                EdifierConstants.QueryKeyControl, [trigger],
+                s => s.KeyFunctions?.Value.Any(k => k.Button == trigger && k.Action == assignment.Action && k.Function == function) == true,
+                cancellationToken);
         }
-        byte mask = (byte)assignment.Function;
-        return WriteSettingAsync(PendingKeys.KeyFunction, EdifierConstants.SetKeyControl, [EdifierConstants.KeyControlSlot, mask],
-            EdifierConstants.QueryKeyControl, [EdifierConstants.KeyControlSlot],
-            s => s.KeyFunctions?.Value.Any(k => EdifierSettings.KeyControlSlot.Matches(k) && k.Function == mask) == true, cancellationToken);
+        if (profile.Offers(EdifierFeatures.KeyControl)
+            && EdifierSettings.KeyControlSlot.Matches(assignment)
+            && EdifierConstants.KeyControlMasks.Contains(assignment.Function))
+        {
+            byte mask = (byte)assignment.Function;
+            return WriteSettingAsync(PendingKeys.KeyFunction, EdifierConstants.SetKeyControl, [EdifierConstants.KeyControlSlot, mask],
+                EdifierConstants.QueryKeyControl, [EdifierConstants.KeyControlSlot],
+                s => s.KeyFunctions?.Value.Any(k => EdifierSettings.KeyControlSlot.Matches(k) && k.Function == mask) == true, cancellationToken);
+        }
+        return Task.FromResult(NotSupported("This button setting"));
     }
 
     public override Task<CommandResult> SetEqualizerPresetAsync(string presetId, CancellationToken cancellationToken)
     {
-        if (!CurrentProfile.Offers(EdifierFeatures.SoundEffect) || !EdifierSettings.TryParsePresetId(presetId, out byte value))
+        var profile = CurrentProfile;
+        if (!profile.Offers(EdifierFeatures.SoundEffect) || !profile.EqualizerPresets.Any(p => p.Id == presetId)
+            || !EdifierSettings.TryParsePresetId(presetId, out byte value))
         {
             return Task.FromResult(NotSupported("This equalizer preset"));
         }
@@ -388,6 +461,59 @@ public sealed class EdifierDeviceController : BrandControllerBase
             cancellationToken);
     }
 
+    /// <summary>
+    /// The curve is EQ slot 4 ("发烧友" / audiophile) on Lolli Pro 5. Selecting it switches the
+    /// device to that slot and rewrites its current bands; <c>0xD5</c> reports slot 4 for it.
+    /// </summary>
+    public override Task<CommandResult> SelectCustomEqualizerAsync(int id, CancellationToken cancellationToken = default) =>
+        !CurrentProfile.Offers(EdifierFeatures.CustomEq)
+        || Store.Current.CustomEqualizers?.Value.FirstOrDefault() is not { } curve || curve.Id != id
+            ? Task.FromResult(NotSupported("Custom EQ curve"))
+            : SaveCustomEqualizerAsync(curve, cancellationToken);
+
+    /// <summary>
+    /// Lolli Pro 5's 4-band device-side curve: activates EQ slot 4 (<c>0xC4 04</c>) if needed,
+    /// writes each band with <c>0x44</c> (frequency, gain, Q), and reads the whole curve back
+    /// with <c>0x43</c>, the same flow as the official app.
+    /// </summary>
+    public override Task<CommandResult> SaveCustomEqualizerAsync(CustomEqualizer preset, CancellationToken cancellationToken = default)
+    {
+        if (!CurrentProfile.Offers(EdifierFeatures.CustomEq) || !EdifierSettings.IsValidLolliCustomEq(preset))
+            return Task.FromResult(NotSupported("Custom EQ curve"));
+        return RunCommandAsync(PendingKeys.CustomEqualizer, null, async ct =>
+        {
+            if (!await EnsureAudiophileModeAsync(ct).ConfigureAwait(false))
+                return new CommandResult(CommandStatus.Rejected, "The headset did not enter the audiophile EQ slot.");
+            for (int i = 0; i < preset.Bands.Count; i++)
+            {
+                byte[] payload = EdifierSettings.EncodeLolliCustomEqBand(i, preset.Bands[i]);
+                var ack = await RequestAsync(EdifierConstants.SetCustomEq, payload, ct).ConfigureAwait(false);
+                if (ack is not { Payload: [0x01] })
+                    ack = await RequestAsync(EdifierConstants.SetCustomEq, payload, ct).ConfigureAwait(false);
+                if (ack is not { Payload: [0x01] })
+                    return new CommandResult(CommandStatus.Timeout, $"Custom EQ band {i}");
+            }
+            if (await QueryAsync(EdifierConstants.QueryCustomEq, [], ct).ConfigureAwait(false) is null)
+                return new CommandResult(CommandStatus.Timeout, "Custom EQ read-back");
+            return Store.Current.CustomEqualizers?.Value is [var curve]
+                && EdifierSettings.SameLolliCustomEqBands(curve.Bands, preset.Bands)
+                ? CommandResult.Ok
+                : new CommandResult(CommandStatus.Rejected, "The headset kept a different EQ curve.");
+        }, cancellationToken,
+            s => s with { CustomEqualizers = Observed.From<IReadOnlyList<CustomEqualizer>>([preset with { IsSelected = true }], Now, StateSource.Optimistic) });
+    }
+
+    /// <summary>
+    /// Ensures the headset is in EQ slot 4 (audiophile / custom curve) before editing band parameters.
+    /// Slot 4 is only reported by <c>0xD5</c>; <c>0x43</c> returns the curve even while another slot is active.
+    /// </summary>
+    private async Task<bool> EnsureAudiophileModeAsync(CancellationToken ct)
+    {
+        if (Store.Current.Equalizer?.Value.RawPresetValue == 4) return true;
+        await RequestAsync(EdifierConstants.SetSoundEffect, [4], ct).ConfigureAwait(false);
+        return await QueryAsync(EdifierConstants.QuerySoundEffect, [], ct).ConfigureAwait(false) is { Payload: [4] };
+    }
+
     /// <summary>Id of the power-off timer in <see cref="DeviceState.Options"/> (value in minutes, 0 = off).</summary>
     internal const string PowerOffOption = "edifier-power-off-timer";
 
@@ -395,9 +521,11 @@ public sealed class EdifierDeviceController : BrandControllerBase
     /// The power-off timer as a device option: off plus the official durations, and the reported value
     /// when it is not one of them (shown as reported, never offered for writing by the controller).
     /// </summary>
-    internal static DeviceOption PowerOffTimerOption(int minutes)
+    internal static DeviceOption PowerOffTimerOption(int minutes) => PowerOffTimerOption(minutes, EdifierConstants.PowerOffTimerMinutes);
+
+    private static DeviceOption PowerOffTimerOption(int minutes, IReadOnlyList<int> allowed)
     {
-        int[] values = [0, .. EdifierConstants.PowerOffTimerMinutes, .. EdifierConstants.PowerOffTimerMinutes.Contains(minutes) || minutes == 0 ? [] : new[] { minutes }];
+        int[] values = [0, .. allowed.Where(m => m != 0), .. allowed.Contains(minutes) || minutes == 0 ? [] : new[] { minutes }];
         var choices = values.Select(m => m == 0 ? new DeviceOptionChoice(0, "AutoOff_Off")
             : m % 60 == 0 ? new DeviceOptionChoice(m, "PowerOff_Hours", (m / 60).ToString(System.Globalization.CultureInfo.InvariantCulture))
             : new DeviceOptionChoice(m, "PowerOff_Minutes", m.ToString(System.Globalization.CultureInfo.InvariantCulture))).ToArray();
@@ -413,15 +541,74 @@ public sealed class EdifierDeviceController : BrandControllerBase
     /// </summary>
     public override Task<CommandResult> SetOptionAsync(string id, int value, CancellationToken cancellationToken = default)
     {
+        var profile = CurrentProfile;
         if (id == EdifierSettings.SceneOption) return SetSceneAsync(value, cancellationToken);
-        if (id != PowerOffOption || !CurrentProfile.Offers(EdifierFeatures.PowerOffTimer)) return Task.FromResult(NotSupported($"Option {id}"));
-        int minutes = value;
-        if (minutes != 0 && !EdifierConstants.PowerOffTimerMinutes.Contains(minutes)) return Task.FromResult(NotSupported($"A {minutes}-minute timer"));
-        return minutes == 0
-            ? WriteSettingAsync("power-off-timer", EdifierConstants.DisablePowerOffTimer, [], EdifierConstants.QueryPowerOffTimer, [],
-                s => PowerOffMinutes(s) == 0, cancellationToken)
-            : WriteSettingAsync("power-off-timer", EdifierConstants.SetPowerOffTimer, [(byte)(minutes >> 8), (byte)minutes], EdifierConstants.QueryPowerOffTimer, [],
-                s => PowerOffMinutes(s) == minutes, cancellationToken);
+        if (id == PowerOffOption && profile.Offers(EdifierFeatures.PowerOffTimer))
+        {
+            var choices = Spec.PowerOffMinutes ?? EdifierConstants.PowerOffTimerMinutes;
+            if (value != 0 && !choices.Contains(value)) return Task.FromResult(NotSupported($"A {value}-minute timer"));
+            return value == 0
+                ? WriteSettingAsync("power-off-timer", EdifierConstants.DisablePowerOffTimer, [], EdifierConstants.QueryPowerOffTimer, [],
+                    s => PowerOffMinutes(s) == 0, cancellationToken)
+                : WriteSettingAsync("power-off-timer", EdifierConstants.SetPowerOffTimer, [(byte)(value >> 8), (byte)value], EdifierConstants.QueryPowerOffTimer, [],
+                    s => PowerOffMinutes(s) == value, cancellationToken);
+        }
+        if (id == EdifierSettings.WearModeOption && profile.Offers(EdifierFeatures.WearMode))
+        {
+            if (value is not (0 or 1 or 2)) return Task.FromResult(NotSupported($"Wear mode {value}"));
+            byte group;
+            lock (_gate) group = _wearGroup;
+            return WriteSettingAsync("wear-mode", EdifierConstants.SetInEarSwitch, [group, (byte)value], EdifierConstants.QueryInEarSwitch, [],
+                s => s.Options.TryGetValue(EdifierSettings.WearModeOption, out var o) && o.Value.Value == value, cancellationToken);
+        }
+        if (id == EdifierSettings.HdCodecOption && profile.Offers(EdifierFeatures.HdCodec))
+            return value is 0 or 2 or 4
+                ? SetLolliHdCodecAsync(value, cancellationToken)
+                : Task.FromResult(NotSupported($"HD codec {value}"));
+        if (id == EdifierSettings.SensitivityOption && profile.Offers(EdifierFeatures.Sensitivity))
+        {
+            int max;
+            byte[] payload;
+            lock (_gate)
+            {
+                max = _sensType == 1 ? 31 : 15;
+                payload = [.. new[] { _sensType, (byte)value }, .. _sensTail];
+            }
+            if (value < 0 || value > max) return Task.FromResult(NotSupported($"Sensitivity {value}"));
+            return WriteSettingAsync("sensitivity", EdifierConstants.SetSensitivity, payload, EdifierConstants.QuerySensitivity, [],
+                s => s.Options.TryGetValue(EdifierSettings.SensitivityOption, out var o) && o.Value.Value == value, cancellationToken);
+        }
+        return Task.FromResult(NotSupported($"Option {id}"));
+    }
+
+    /// <summary>
+    /// Every LDAC change on the Lolli Pro 5 restarts its radio, so the read-back channel drops by design.
+    /// The <c>0x92</c> acknowledgement confirms the request; the reconnected session reads the new value back.
+    /// </summary>
+    private async Task<CommandResult> SetLolliHdCodecAsync(int value, CancellationToken ct)
+    {
+        byte[] payload;
+        lock (_gate) payload = [.. new[] { _hdGroup, (byte)value }, .. _hdTail];
+        var ack = await RequestAsync(EdifierConstants.SetHdCodec, payload, ct).ConfigureAwait(false);
+        if (ack is null && !Closed.IsCompleted)
+            return new CommandResult(CommandStatus.Timeout, "hd-codec");
+        Store.TryUpdate(DeviceId, s => s with
+        {
+            Options = s.Options.SetItem(EdifierSettings.HdCodecOption,
+                Observed.From(EdifierSettings.HdCodecOptionValue(value), Now, StateSource.CommandConfirmation)),
+            LinkRestarting = true,
+        });
+        Logger.LogInformation("Lolli Pro 5 LDAC -> {Value}; earbuds restart the radio", value);
+        return CommandResult.Ok;
+    }
+
+    /// <summary>Lolli Pro 5 prompt volume (0–15) in <c>0x05</c> / <c>0x06</c>.</summary>
+    public override Task<CommandResult> SetPromptVolumeAsync(int level, CancellationToken cancellationToken = default)
+    {
+        if (!CurrentProfile.Offers(EdifierFeatures.PromptVolume) || level is < 0 or > 15)
+            return Task.FromResult(NotSupported("Prompt volume"));
+        return WriteSettingAsync("prompt-volume", EdifierConstants.SetPromptVolume, [(byte)level],
+            EdifierConstants.QueryPromptVolume, [], s => s.PromptVolume?.Value == level, cancellationToken);
     }
 
     private static int? SceneValue(DeviceState state) =>
@@ -442,10 +629,20 @@ public sealed class EdifierDeviceController : BrandControllerBase
 
     private async Task<CommandResult> WriteSceneAsync(int scene, CancellationToken ct)
     {
-        byte extra;
-        lock (_gate) extra = _sceneExtra;
+        byte[] payload;
+        if (Spec.Features.HasFlag(EdifierFeatures.TapMapping))
+        {
+            // Lolli Pro 5 scene write takes a single value byte; its 0x08 report's second byte is the group id.
+            payload = [(byte)scene];
+        }
+        else
+        {
+            byte extra;
+            lock (_gate) extra = _sceneExtra;
+            payload = [(byte)scene, extra];
+        }
         int notices = Volatile.Read(ref _notices);
-        var result = await WriteSettingAsync("scene-mode", EdifierConstants.SetGameMode, [(byte)scene, extra], EdifierConstants.QueryGameMode, [],
+        var result = await WriteSettingAsync("scene-mode", EdifierConstants.SetGameMode, payload, EdifierConstants.QueryGameMode, [],
             s => SceneValue(s) == scene, ct).ConfigureAwait(false);
         if (!result.IsSuccess && result.Status != CommandStatus.Cancelled && Volatile.Read(ref _notices) != notices)
         {
@@ -467,7 +664,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
     /// <param name="prompt">The length of this kind of prompt.</param>
     /// <param name="changes">Whether the write changes what the headset reports, checked just before it is sent.</param>
     private async Task<CommandResult> AfterVoicePromptAsync(Func<EdifierPrompts, TimeSpan> prompt, Func<bool> changes,
-        Func<CancellationToken, Task<CommandResult>> write, CancellationToken ct)
+        Func<CancellationToken, Task<CommandResult>> write, CancellationToken ct, TimeSpan? afterSuccess = null)
     {
         if (Prompts is not { } prompts) return await write(ct).ConfigureAwait(false);
         try
@@ -494,7 +691,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
                 await Task.Delay(PromptRetryDelay, Context.Time, ct).ConfigureAwait(false);
                 result = await write(ct).ConfigureAwait(false);
             }
-            if (result.IsSuccess && announced) ExpectPrompt(prompt(prompts));
+            if (result.IsSuccess && announced) ExpectPrompt(afterSuccess ?? prompt(prompts));
             return result;
         }
         catch (OperationCanceledException)
@@ -544,6 +741,22 @@ public sealed class EdifierDeviceController : BrandControllerBase
         var frame = await RequestAsync(EdifierConstants.QueryNoiseMode, [], cancellationToken).ConfigureAwait(false);
         if (frame is null || !Apply(frame, StateSource.QueryResponse)) return null;
         return Store.Current.NoiseControl?.Value;
+    }
+
+    /// <summary>
+    /// Polls <c>0xCC</c> with short timeouts until the headset finishes its voice prompt and answers.
+    /// Lolli Pro 5 ignores queries for ~2 s after a mode write, then answers within ~20 ms.
+    /// </summary>
+    private async Task<NoiseControlState?> RefreshNoiseAsyncPolled(CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < NoisePollAttempts; attempt++)
+        {
+            var frame = await RequestAsync(EdifierConstants.QueryNoiseMode, [], cancellationToken, NoisePollTimeout).ConfigureAwait(false);
+            if (frame is not null && Apply(frame, StateSource.QueryResponse)) return Store.Current.NoiseControl?.Value;
+            if (attempt < NoisePollAttempts - 1)
+                await Task.Delay(NoisePollInterval, Context.Time, cancellationToken).ConfigureAwait(false);
+        }
+        return null;
     }
 
     /// <summary>Applies an answer to the store; returns whether it was valid for this model.</summary>
@@ -623,9 +836,30 @@ public sealed class EdifierDeviceController : BrandControllerBase
                     Store.TryUpdate(DeviceId, s => s with { Options = s.Options.SetItem(EdifierSettings.SceneOption, Observed.From(EdifierSettings.SceneModeOption(scene), now, source)), LastUpdateSource = source });
                 }
                 return true;
+            case EdifierConstants.QueryInEarSwitch when Spec.Features.HasFlag(EdifierFeatures.WearMode) && p is [var wearGroup, var wearLevel] && wearLevel <= 2:
+                lock (_gate) _wearGroup = wearGroup;
+                Confirm(EdifierFeatures.WearMode);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Options = s.Options.SetItem(EdifierSettings.WearModeOption, Observed.From(EdifierSettings.WearModeOptionValue(wearLevel), now, source)),
+                    LastUpdateSource = source,
+                });
+                return true;
             case EdifierConstants.QueryInEarSwitch when Spec.Features.HasFlag(EdifierFeatures.InEarSwitch) && p is [var inEar] && inEar <= 1:
                 Confirm(EdifierFeatures.InEarSwitch);
                 Store.TryUpdate(DeviceId, s => s with { Toggles = s.Toggles.SetItem(DeviceToggle.InEarDetection, Observed.From(inEar == 1, now, source)), LastUpdateSource = source });
+                return true;
+            case EdifierConstants.QueryKeyControl when Spec.Features.HasFlag(EdifierFeatures.TapMapping) && p is [var trigger, var func, ..]
+                && EdifierConstants.LolliTapTriggers.Contains(trigger)
+                && EdifierSettings.LolliPro5TapSlots.FirstOrDefault(slot => slot.Button == trigger) is { } tapSlot:
+                Confirm(EdifierFeatures.TapMapping);
+                var tap = new KeyFunction(tapSlot.Side, trigger, tapSlot.Action, func);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    KeyFunctions = Observed.From<IReadOnlyList<KeyFunction>>(
+                        [.. (s.KeyFunctions?.Value ?? []).Where(k => k.Button != trigger), tap], now, source),
+                    LastUpdateSource = source,
+                });
                 return true;
             case EdifierConstants.QueryKeyControl when Spec.Features.HasFlag(EdifierFeatures.KeyControl) && p is [EdifierConstants.KeyControlSlot, var mask]:
                 // Unknown masks are shown as reported and never rewritten.
@@ -635,12 +869,65 @@ public sealed class EdifierDeviceController : BrandControllerBase
                 return true;
             case EdifierConstants.QuerySoundEffect when Spec.Features.HasFlag(EdifierFeatures.SoundEffect) && p is [var effect]:
                 Confirm(EdifierFeatures.SoundEffect);
-                string? preset = effect <= 3 ? EdifierSettings.PresetId(effect) : null;
-                Store.TryUpdate(DeviceId, s => s with { Equalizer = Observed.From(new EqualizerState(preset, effect), now, source), LastUpdateSource = source });
+                // Slot 4 is the audiophile (custom curve) selection, not a fifth fixed preset.
+                bool customActive = Spec.Features.HasFlag(EdifierFeatures.CustomEq) && effect == 4;
+                string? preset = customActive ? null
+                    : CurrentProfile.EqualizerPresets.FirstOrDefault(x => x.Id == EdifierSettings.PresetId(effect))?.Id;
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Equalizer = Observed.From(new EqualizerState(preset, effect), now, source),
+                    CustomEqualizers = Spec.Features.HasFlag(EdifierFeatures.CustomEq) && s.CustomEqualizers?.Value is [var eqCurve]
+                        ? Observed.From<IReadOnlyList<CustomEqualizer>>([eqCurve with { IsSelected = customActive }], now, source)
+                        : s.CustomEqualizers,
+                    LastUpdateSource = source,
+                });
                 return true;
             case EdifierConstants.QueryPowerOffTimer when Spec.Features.HasFlag(EdifierFeatures.PowerOffTimer) && ParsePowerOffTimer(p) is { } minutes:
                 Confirm(EdifierFeatures.PowerOffTimer);
-                Store.TryUpdate(DeviceId, s => s with { Options = s.Options.SetItem(PowerOffOption, Observed.From(PowerOffTimerOption(minutes), now, source)), LastUpdateSource = source });
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Options = s.Options.SetItem(PowerOffOption, Observed.From(
+                        PowerOffTimerOption(minutes, Spec.PowerOffMinutes ?? EdifierConstants.PowerOffTimerMinutes), now, source)),
+                    LastUpdateSource = source,
+                });
+                return true;
+            case EdifierConstants.QueryPromptVolume when Spec.Features.HasFlag(EdifierFeatures.PromptVolume) && p is [var volume] && volume <= 15:
+                Confirm(EdifierFeatures.PromptVolume);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    PromptVolume = Observed.From((int)volume, now, source),
+                    LastUpdateSource = source,
+                });
+                return true;
+            case EdifierConstants.QueryCustomEq when Spec.Features.HasFlag(EdifierFeatures.CustomEq)
+                && EdifierSettings.TryParseLolliCustomEq(p, out var customEq):
+                Confirm(EdifierFeatures.CustomEq);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    // Curve read-back refreshes the bands but preserves the current preset/curve selection.
+                    CustomEqualizers = Observed.From<IReadOnlyList<CustomEqualizer>>(
+                        [customEq with { IsSelected = s.CustomEqualizers?.Value.FirstOrDefault()?.IsSelected == true }], now, source),
+                    LastUpdateSource = source,
+                });
+                return true;
+            case EdifierConstants.QueryHdCodec when Spec.Features.HasFlag(EdifierFeatures.HdCodec) && p is [var hdGroup, var hdValue, ..] && hdValue is 0 or 2 or 4:
+                lock (_gate) { _hdGroup = hdGroup; _hdTail = p[2..]; }
+                Confirm(EdifierFeatures.HdCodec);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Options = s.Options.SetItem(EdifierSettings.HdCodecOption, Observed.From(EdifierSettings.HdCodecOptionValue(hdValue), now, source)),
+                    LastUpdateSource = source,
+                });
+                return true;
+            case EdifierConstants.QuerySensitivity when Spec.Features.HasFlag(EdifierFeatures.Sensitivity) && p is [var sensType, var sensValue, ..] && sensValue <= 31:
+                lock (_gate) { _sensType = sensType; _sensTail = p[2..]; }
+                Confirm(EdifierFeatures.Sensitivity);
+                Store.TryUpdate(DeviceId, s => s with
+                {
+                    Options = s.Options.SetItem(EdifierSettings.SensitivityOption, Observed.From(
+                        EdifierSettings.SensitivityOptionValue(sensType, sensValue), now, source)),
+                    LastUpdateSource = source,
+                });
                 return true;
             default:
                 return false;
@@ -684,7 +971,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
     };
 
     /// <summary>Sends a request and waits for the frame echoing its command, or null on timeout.</summary>
-    private async Task<EdifierFrame?> RequestAsync(byte command, byte[] payload, CancellationToken cancellationToken)
+    private async Task<EdifierFrame?> RequestAsync(byte command, byte[] payload, CancellationToken cancellationToken, TimeSpan? timeout = null)
     {
         var waiter = new TaskCompletionSource<EdifierFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
         bool version2, xor;
@@ -699,7 +986,7 @@ public sealed class EdifierDeviceController : BrandControllerBase
             byte[] request = version2 ? EdifierFrameCodec.EncodeV2(command, payload, xor: xor) : EdifierFrameCodec.Encode(command, payload);
             TraceFrame(FrameDirection.Sent, command, payload, version2);
             if (!await WriteAsync(request, cancellationToken).ConfigureAwait(false)) return null;
-            return await waiter.Task.WaitAsync(RequestTimeout, Context.Time, cancellationToken).ConfigureAwait(false);
+            return await waiter.Task.WaitAsync(timeout ?? RequestTimeout, Context.Time, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
@@ -718,6 +1005,9 @@ public sealed class EdifierDeviceController : BrandControllerBase
         EdifierConstants.QueryGameMode, EdifierConstants.SetGameMode, EdifierConstants.QueryPowerOffTimer, EdifierConstants.SetPowerOffTimer,
         EdifierConstants.DisablePowerOffTimer, EdifierConstants.QueryKeyControl, EdifierConstants.SetKeyControl,
         EdifierConstants.SetSoundEffect, EdifierConstants.QuerySoundEffect, EdifierConstants.QueryInEarSwitch, EdifierConstants.SetInEarSwitch,
+        EdifierConstants.QueryHdCodec, EdifierConstants.SetHdCodec, EdifierConstants.QuerySensitivity, EdifierConstants.SetSensitivity,
+        EdifierConstants.QueryPromptVolume, EdifierConstants.SetPromptVolume,
+        EdifierConstants.QueryCustomEq, EdifierConstants.SetCustomEq,
     ];
 
     /// <summary>

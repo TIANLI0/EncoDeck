@@ -7,6 +7,15 @@ namespace EncoDeck.Protocol.Brands.Edifier;
 
 public static partial class EdifierProfiles
 {
+    private static readonly EdifierSpec LolliPro5Spec = new(EdifierFraming.V2, StateBattery: true, EdifierAnc.SlotLolliPro5,
+        EdifierFeatures.Noise | EdifierFeatures.AmbientLevel | EdifierFeatures.SoundEffect | EdifierFeatures.SceneMode
+        | EdifierFeatures.PowerOffTimer | EdifierFeatures.TapMapping | EdifierFeatures.HdCodec
+        | EdifierFeatures.Sensitivity | EdifierFeatures.PromptVolume | EdifierFeatures.WearMode | EdifierFeatures.CustomEq,
+        Evidence: "Lolli Pro 5: local real-device BES v2 plaintext reads; option maps from EDIFIER-Control-MIUIX (MIT); 4-band custom EQ from local real-device SPP capture.",
+        Prompts: EdifierPrompts.LolliPro5,
+        EqPresets: EdifierSettings.LolliPro5SoundEffects,
+        PowerOffMinutes: EdifierConstants.LolliPowerOffMinutes);
+
     private static IEnumerable<IDeviceProfile> CreateTwsProfiles() =>
     [
         new EdifierProfile("edifier-170", "EDIFIER Lolli 3", "lolli3", false, isTws: true, hasSpp: true, gattService: "48097001-1a48-11e9-ab14-d663bd873d93"),
@@ -25,7 +34,10 @@ public static partial class EdifierProfiles
         new EdifierProfile("edifier-400", "EDIFIER AtomBuds Plus", "atombudsplus", false, isTws: true, hasSpp: true, gattService: "48090701-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-467", "EDIFIER Lolli Pro 3i", "lollipro3i", false, isTws: true, hasSpp: true, gattService: "48093401-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-478", "EDIFIER Lolli ANC", "lollianc", false, isTws: true, hasSpp: true, gattService: "48094201-1a48-11e9-ab14-d663bd873d93"),
-        new EdifierProfile("edifier-479", "EDIFIER Lolli Pro 5", "lollipro5", false, isTws: true, hasSpp: true, gattService: "48093f01-1a48-11e9-ab14-d663bd873d93"),
+        // BES v2 plaintext SPP; noise group 46, EQ group 56, scene group 6. Local real-device reads
+        // confirmed every query; mapping follows EDIFIER-Control-MIUIX (MIT, LolliControl.zip).
+        new EdifierProfile("edifier-479", "EDIFIER Lolli Pro 5", "lollipro5", false, isTws: true, hasSpp: true,
+            gattService: "48093f01-1a48-11e9-ab14-d663bd873d93", spec: LolliPro5Spec),
         new EdifierProfile("edifier-482", "EDIFIER Atom Lace", "atomlace", false, isTws: true, hasSpp: true, gattService: "48094e01-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-485", "EDIFIER Atom Dot", "atomdot", false, isTws: true, hasSpp: true, gattService: "48093c01-1a48-11e9-ab14-d663bd873d93"),
         new EdifierProfile("edifier-519", "EDIFIER LolliClip AI", "lolliclipai", false, isTws: true, hasSpp: true, gattService: "48092803-1a48-11e9-ab14-d663bd873d93"),
