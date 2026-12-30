@@ -433,6 +433,8 @@ Free4 标准版 / 丹拿版的支持范围见 [设备兼容性](COMPATIBILITY.md
 | Windows 仅在 BlueCaster 接管唯一蓝牙适配器时需改走其 RFCOMM 命名管道；这是宿主侧通道差异，耳机协议不变 | [贡献者实测] |
 | `0x43` 尾部 4 字节、曲线名称写入与 `0x44` 第 2 字节写 0 / 回读 2 的语义未解，不影响 4 段参数编辑 | [推测] |
 
+**实验性外推（仅在 Edifier Lolli Pro 5 上测试过）：** Lolli ANC（`edifier-478`）、Lolli Air（`edifier-522`）、Lolli Pro SE（`edifier-536`）、Lolli5 ANC（`edifier-578`）、Atom Lace（`edifier-482`）、Atom ANC（`edifier-546`）同属该代 TWS 目录，复用上述协议布局作为 `[推测]` 候选；这些型号均未真机验证，所有功能标为 `Experimental`，仅在做只读回读确认并由用户开启实验功能后才提供。参考项目的 192 款型号表中，ANC 有 51 种、EQ 有 79 种、场景有 22 种组号布局，不能按系列整表套用。
+
 ## 15. 索尼 MDR 与 AKG（独立于 OPPO）
 
 来源：[SonyHeadphonesClient `4061cf3`](https://github.com/mos9527/SonyHeadphonesClient/tree/4061cf353fd0044e559e9a1f1b7f2faa334d09c6)（libmdr 协议定义及 WH-1000XM3 4.5.2、WF-1000XM5 6.1.0、WF-LC900 2.0.3 真机抓包）、[SonyPods `3f701ff`](https://github.com/Mercury000/SonyPods/tree/3f701ff8f9b30c6909b9dbe8d99248f20d55560e)（GATT 特征 UUID）、[akg_earbud_control `184d2e2`](https://github.com/tthayer/akg_earbud_control/tree/184d2e21542d0f419e4d5789cc555e5c41c9863e)（N400NC 真机记录）、[jbl-control `a276b85`](https://github.com/AhmadRun/jbl-control/tree/a276b8561c15fc5a3effa76cb75500847219d750)（同一 GATT 服务的交叉核对）、[Raito `5804b65`](https://github.com/kalicyh/Raito/tree/5804b657e7d6aa5fcd17d33a3c6f13ce4602086a)（N9 Hybrid 真机记录）。除 WH-1000XM5 固件 2.5.1（见 15.1 末条）外，本项目均未在 Windows 真机上验证。

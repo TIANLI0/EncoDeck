@@ -1194,6 +1194,34 @@ public sealed class EdifierSettingsTests
         });
     }
 
+    [Theory]
+    [InlineData("EDIFIER Lolli ANC")]
+    [InlineData("EDIFIER Lolli Air")]
+    [InlineData("EDIFIER Lolli Pro SE")]
+    [InlineData("EDIFIER Lolli5 ANC")]
+    [InlineData("EDIFIER Atom Lace")]
+    [InlineData("EDIFIER Atom ANC")]
+    public void LolliPro5Family_StaysExperimentalUntilOptIn(string name)
+    {
+        var profile = Match(name);
+        var spec = profile.Spec;
+        Assert.Equal(EdifierFraming.V2, spec.Framing);
+        Assert.Equal(EdifierAnc.SlotLolliPro5, spec.Anc);
+        Assert.Equal(spec.Features, spec.Experimental);
+        Assert.Contains("Only tested on Edifier Lolli Pro 5", spec.Evidence);
+
+        var gated = profile.WithConfirmed(spec.Features, false);
+        var optedIn = profile.WithConfirmed(spec.Features, true);
+        Assert.Equal(CapabilitySupport.Experimental, gated.Capabilities.Get(DeviceCapability.Equalizer).Support);
+        Assert.Equal(CapabilitySupport.Experimental, gated.Capabilities.Get(DeviceCapability.CustomEqualizer).Support);
+        foreach (EdifierFeatures feature in Enum.GetValues<EdifierFeatures>())
+        {
+            if (feature == EdifierFeatures.None || !spec.Features.HasFlag(feature)) continue;
+            Assert.False(gated.Offers(feature));
+            Assert.True(optedIn.Offers(feature));
+        }
+    }
+
     private static async Task RunAsync(string name, FakeEdifier device, bool allowExperimental,
         Func<IDeviceController, DeviceStateStore, Task> assertions, EdifierPrompts? prompts = null)
     {
