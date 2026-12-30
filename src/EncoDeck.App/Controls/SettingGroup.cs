@@ -60,9 +60,10 @@ public static class SettingGroups
         "earfun-sub" or "earfun-ambient" => SettingGroup.None,
         "sony-ambient-level" => SettingGroup.NoiseControl,
         "edifier-scene-mode" or "xiaomi-spatial-engine" or "xiaomi-spatial-scene" => SettingGroup.Listening,
-        "earfun-touchlock" => SettingGroup.Operation,
+        "edifier-hd-codec" => SettingGroup.AudioQuality,
+        "edifier-sensitivity" or "earfun-touchlock" => SettingGroup.Operation,
         var id when id.StartsWith("sony-key-", StringComparison.Ordinal) => SettingGroup.Operation,
-        "earfun-mic" => SettingGroup.WearAndCalls,
+        "earfun-mic" or "edifier-wear-mode" => SettingGroup.WearAndCalls,
         _ => SettingGroup.General,
     };
 }

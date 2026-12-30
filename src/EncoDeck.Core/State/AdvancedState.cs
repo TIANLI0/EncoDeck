@@ -79,4 +79,5 @@ public sealed record PreferredDeviceState(byte[]? Address);
 /// <summary>A user-defined device-side EQ preset.</summary>
 public sealed record CustomEqualizer(int Id, string Name, int MinGain, int MaxGain, bool IsSelected, IReadOnlyList<EqualizerBand> Bands);
 
-public sealed record EqualizerBand(int FrequencyHz, int Gain);
+/// <param name="Q">Filter Q in steps of 0.1 (10 = 1.0); zero when unused by the device.</param>
+public sealed record EqualizerBand(int FrequencyHz, int Gain, int Q = 0);

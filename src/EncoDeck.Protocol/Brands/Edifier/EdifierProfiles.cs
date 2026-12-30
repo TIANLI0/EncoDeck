@@ -124,6 +124,12 @@ internal enum EdifierAnc
 
     /// <summary><c>[17][value]</c>: 1 noise cancelling, 2 ambient, 3 off (X5 Pro).</summary>
     SlotX5,
+
+    /// <summary>
+    /// <c>[2E][value]</c>: 1 adaptive, 2 deep, 3 comfort, 4 anti-wind, 5 ambient, 6 off; ambient is
+    /// <c>[2E][05][level]</c> with level −3…+3 sent as 3–9 (Lolli Pro 5).
+    /// </summary>
+    SlotLolliPro5,
 }
 
 /// <summary>Model settings beyond battery; each is offered only after the headset answers its query.</summary>
@@ -141,6 +147,24 @@ public enum EdifierFeatures
 
     /// <summary>Music / game / spatial scene in <c>0x08</c> as <c>[scene][extra]</c> (W830NB), instead of a game Boolean.</summary>
     SceneMode = 128,
+
+    /// <summary>Per-trigger left/right touch mapping in <c>0xF0</c> / <c>0xF1</c> (Lolli Pro 5).</summary>
+    TapMapping = 256,
+
+    /// <summary>HD/LDAC codec selection in <c>0x91</c> / <c>0x92</c> (Lolli Pro 5).</summary>
+    HdCodec = 512,
+
+    /// <summary>Pressure sensitivity in <c>0xFD</c> / <c>0xFE</c> (Lolli Pro 5).</summary>
+    Sensitivity = 1024,
+
+    /// <summary>Prompt volume in <c>0x05</c> / <c>0x06</c> (Lolli Pro 5).</summary>
+    PromptVolume = 2048,
+
+    /// <summary>Three-level wear detection in <c>0xFB</c> / <c>0xFC</c> as <c>[group][level]</c> (Lolli Pro 5).</summary>
+    WearMode = 4096,
+
+    /// <summary>4-band adjustable user EQ in <c>0x43</c> / <c>0x44</c> (Lolli Pro 5).</summary>
+    CustomEq = 8192,
 }
 
 /// <summary>
@@ -155,6 +179,13 @@ internal sealed record EdifierPrompts(TimeSpan Noise, TimeSpan SoundEffect, Time
     /// 1.3 s went unanswered, 2.3 s was applied.
     /// </summary>
     public static EdifierPrompts W830 { get; } = new(TimeSpan.FromMilliseconds(1500), TimeSpan.FromMilliseconds(2500), TimeSpan.FromMilliseconds(2500));
+
+    /// <summary>
+    /// Lolli Pro 5 local hardware: a mode change answers queries again ~2.0–2.2 s later. App-initiated
+    /// noise writes poll the read-back until it answers, so only button-initiated changes need this wait;
+    /// ambient level steps inside ambient are announced with no prompt at all.
+    /// </summary>
+    public static EdifierPrompts LolliPro5 { get; } = new(TimeSpan.FromMilliseconds(2400), TimeSpan.FromMilliseconds(2500), TimeSpan.FromMilliseconds(2500));
 }
 
 /// <summary>What a model is known to speak, and with what evidence.</summary>
@@ -172,7 +203,9 @@ internal sealed record EdifierSpec(
     IReadOnlyList<string>? Aliases = null,
     bool RequireBrand = false,
     EdifierPrompts? Prompts = null,
-    bool DetectNoiseLayout = false)
+    bool DetectNoiseLayout = false,
+    IReadOnlyList<EqualizerPreset>? EqPresets = null,
+    IReadOnlyList<int>? PowerOffMinutes = null)
 {
     /// <summary>Noise control that is offered before any read-back (v1 headphones, as before).</summary>
     public bool StaticNoise => Framing == EdifierFraming.V1 && Anc == EdifierAnc.V1 && !StateBattery;
@@ -201,10 +234,32 @@ internal sealed record EdifierSpec(
 }
 
 /// <summary>One EDIFIER model (or the generic family).</summary>
-public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
+public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile, IBandEqualizerProfile
 {
     private readonly string _nameKey;
     private readonly bool _offerExperimental;
+
+    /// <summary>
+    /// Lolli Pro 5's single device-side 4-band curve: gain −3..+3 dB in 0.5 dB steps (codes 0..12),
+    /// Q 0.7..2.0 in 0.1 steps (codes 7..20), and each band's frequency adjustable within its own range.
+    /// </summary>
+    public static BandEqualizerSpec LolliPro5BandEqualizer { get; } = new(0, 12, 2)
+    {
+        GainOffset = 6,
+        BandRanges =
+        [
+            new BandFrequencyRange(20, 200),
+            new BandFrequencyRange(201, 2000),
+            new BandFrequencyRange(2001, 4000),
+            new BandFrequencyRange(4001, 6000),
+        ],
+        MinQ = EdifierConstants.LolliCustomEqMinQCode,
+        MaxQ = EdifierConstants.LolliCustomEqMaxQCode,
+        QScale = 10,
+    };
+
+    /// <summary>Offered only once the headset answered the <c>0x43</c> curve query.</summary>
+    public BandEqualizerSpec? BandEqualizer => Offers(EdifierFeatures.CustomEq) ? LolliPro5BandEqualizer : null;
 
     internal EdifierProfile(string modelId, string displayName, string nameKey, bool isGeneric,
         bool isTws = false, bool hasSpp = true, bool noiseConfirmed = false, string? gattService = null,
@@ -224,8 +279,9 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
         _offerExperimental = offerExperimental;
         Capabilities = BuildCapabilities();
         NoiseControlOptions = BuildNoiseOptions();
-        EqualizerPresets = Confirmed.HasFlag(EdifierFeatures.SoundEffect) ? EdifierSettings.SoundEffects : [];
-        GestureSlots = Spec.Features.HasFlag(EdifierFeatures.KeyControl) ? [EdifierSettings.KeyControlSlot] : [];
+        EqualizerPresets = Confirmed.HasFlag(EdifierFeatures.SoundEffect) ? Spec.EqPresets ?? EdifierSettings.SoundEffects : [];
+        GestureSlots = Spec.Features.HasFlag(EdifierFeatures.TapMapping) ? EdifierSettings.LolliPro5TapSlots
+            : Spec.Features.HasFlag(EdifierFeatures.KeyControl) ? [EdifierSettings.KeyControlSlot] : [];
     }
 
     public string Brand => "edifier";
@@ -336,8 +392,8 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
         var b = DeviceCapabilities.CreateBuilder()
             .Set(DeviceCapability.BatteryLevel, CapabilitySupport.Supported, evidence)
             .Set(DeviceCapability.ChargingStatus, CapabilitySupport.Unsupported, "No per-component charging evidence.")
-            .Set(DeviceCapability.AdaptiveNoiseCancellation, CapabilitySupport.Unsupported, "Not implemented.")
-            .Set(DeviceCapability.CustomEqualizer, CapabilitySupport.Unsupported, "Not implemented.");
+            .Set(DeviceCapability.AdaptiveNoiseCancellation, Spec.Anc == EdifierAnc.SlotLolliPro5 ? CapabilitySupport.Supported : CapabilitySupport.Unsupported,
+                Spec.Anc == EdifierAnc.SlotLolliPro5 ? evidence : "Not implemented.");
 
         var noiseSupport = Spec.Experimental.HasFlag(EdifierFeatures.Noise) ? CapabilitySupport.Experimental : CapabilitySupport.Supported;
         b.Set(DeviceCapability.NoiseCancellation, Spec.Anc switch
@@ -346,13 +402,16 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
             _ when Spec.StaticNoise && !IsTws => CapabilitySupport.Supported,
             _ => NoiseConfirmed ? noiseSupport : CapabilitySupport.Unknown,
         }, evidence);
-        bool levels = NoiseConfirmed && (Confirmed.HasFlag(EdifierFeatures.AmbientLevel) || Spec.Anc is EdifierAnc.SlotW860 or EdifierAnc.SlotEvo or EdifierAnc.SlotW830);
+        bool levels = NoiseConfirmed && (Confirmed.HasFlag(EdifierFeatures.AmbientLevel) || Spec.Anc is EdifierAnc.SlotW860 or EdifierAnc.SlotEvo or EdifierAnc.SlotW830 or EdifierAnc.SlotLolliPro5);
         b.Set(DeviceCapability.NoiseCancellationLevel, levels ? noiseSupport : CapabilitySupport.Unsupported,
             levels ? evidence : "No level read back.");
         Feature(DeviceCapability.GamingMode, EdifierFeatures.GameMode);
-        Feature(DeviceCapability.TouchCustomization, EdifierFeatures.KeyControl);
+        Feature(DeviceCapability.TouchCustomization, Spec.Features.HasFlag(EdifierFeatures.TapMapping) ? EdifierFeatures.TapMapping : EdifierFeatures.KeyControl);
         Feature(DeviceCapability.InEarDetection, EdifierFeatures.InEarSwitch);
         Feature(DeviceCapability.Equalizer, EdifierFeatures.SoundEffect);
+        Feature(DeviceCapability.CustomEqualizer, EdifierFeatures.CustomEq);
+        Feature(DeviceCapability.PromptVolume, EdifierFeatures.PromptVolume);
+        Feature(DeviceCapability.Ldac, EdifierFeatures.HdCodec);
         return b.Build();
 
         void Feature(DeviceCapability capability, EdifierFeatures feature)
@@ -408,6 +467,16 @@ public sealed class EdifierProfile : IControllableProfile, IBrandGestureProfile
                 options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.BroadbandLevel, "Broadband", "Edifier_AncBroadband"));
                 options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.WindLevel, "Anti-wind", "NoiseLevel_AntiWind"));
                 // Every ambient report carries its level, so the levels come with the dialect.
+                for (int level = EdifierConstants.AmbientLevelMin; level <= EdifierConstants.AmbientLevelMax; level++)
+                {
+                    options.Add(Option(NoiseControlMode.Transparency, EdifierSettings.AmbientLevelId(level), level.ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture), ""));
+                }
+                break;
+            case EdifierAnc.SlotLolliPro5:
+                options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.AdaptiveLevel, "Adaptive", "Edifier_Lolli_AncAdaptive"));
+                options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.DeepLevel, "Deep", "NoiseLevel_Deep"));
+                options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.ComfortLevel, "Comfort", "Edifier_AncComfort"));
+                options.Add(Option(NoiseControlMode.NoiseCancellation, EdifierSettings.WindLevel, "Anti-wind", "NoiseLevel_AntiWind"));
                 for (int level = EdifierConstants.AmbientLevelMin; level <= EdifierConstants.AmbientLevelMax; level++)
                 {
                     options.Add(Option(NoiseControlMode.Transparency, EdifierSettings.AmbientLevelId(level), level.ToString("+0;-0;0", System.Globalization.CultureInfo.InvariantCulture), ""));

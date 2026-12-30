@@ -1398,4 +1398,29 @@
   <data name="Qcy_PromptVolume_Low" xml:space="preserve"><value>低</value></data>
   <data name="Qcy_PromptVolume_Medium" xml:space="preserve"><value>中</value></data>
   <data name="Qcy_PromptVolume_High" xml:space="preserve"><value>高</value></data>
+  <data name="Edifier_Lolli_AncAdaptive" xml:space="preserve"><value>適応型</value></data>
+  <data name="Edifier_Lolli_Eq_Pure" xml:space="preserve"><value>ピュア</value></data>
+  <data name="Edifier_Lolli_Eq_Dynamic" xml:space="preserve"><value>ダイナミック</value></data>
+  <data name="Edifier_Lolli_Eq_Vocal" xml:space="preserve"><value>ボーカル</value></data>
+  <data name="Edifier_Lolli_Eq_Bass" xml:space="preserve"><value>重低音</value></data>
+  <data name="Edifier_Lolli_Eq_Audiophile" xml:space="preserve"><value>オーディオファイル</value></data>
+  <data name="Edifier_Lolli_Func_1" xml:space="preserve"><value>前の曲</value></data>
+  <data name="Edifier_Lolli_Func_2" xml:space="preserve"><value>次の曲</value></data>
+  <data name="Edifier_Lolli_Func_3" xml:space="preserve"><value>音量アップ</value></data>
+  <data name="Edifier_Lolli_Func_4" xml:space="preserve"><value>音量ダウン</value></data>
+  <data name="Edifier_Lolli_Func_5" xml:space="preserve"><value>ノイズ制御</value></data>
+  <data name="Edifier_Lolli_Func_6" xml:space="preserve"><value>シーンモード</value></data>
+  <data name="Edifier_Lolli_Func_7" xml:space="preserve"><value>音声アシスタント</value></data>
+  <data name="Edifier_Lolli_Wear" xml:space="preserve"><value>装着検出</value></data>
+  <data name="Edifier_Lolli_Wear_Off" xml:space="preserve"><value>自動再生/一時停止 オフ</value></data>
+  <data name="Edifier_Lolli_Wear_Play" xml:space="preserve"><value>外すと一時停止、装着で再生</value></data>
+  <data name="Edifier_Lolli_Wear_NoAction" xml:space="preserve"><value>外すと一時停止、装着時は操作なし</value></data>
+  <data name="Edifier_Lolli_Wear_Description" xml:space="preserve"><value>イヤホンを外したり装着したときの自動再生/一時停止の動作。</value></data>
+  <data name="Edifier_Lolli_HdCodec" xml:space="preserve"><value>LDAC 音質</value></data>
+  <data name="Edifier_Lolli_Hd_96k" xml:space="preserve"><value>96 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_48k" xml:space="preserve"><value>44.1 / 48 kHz</value></data>
+  <data name="Edifier_Lolli_Hd_Off" xml:space="preserve"><value>LDAC オフ</value></data>
+  <data name="Edifier_Lolli_Hd_Description" xml:space="preserve"><value>LDAC の切り替えで一時的に切断・再接続される場合があります。</value></data>
+  <data name="Edifier_Lolli_Sensitivity" xml:space="preserve"><value>圧力感度</value></data>
+  <data name="Edifier_Lolli_Sensitivity_Description" xml:space="preserve"><value>ステムの押圧センサーの感度を調整します。</value></data>
 </root>
